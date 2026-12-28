@@ -215,13 +215,34 @@ def render_long_video(clips, audio_path="voice.mp3", srt_path="subs.srt", out_pa
         "-c", "copy", "merged_bg.mp4"
     ], check=True)
 
+    # First try burning subtitles if subs.srt is non-empty
     sub_style = "FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Alignment=2,MarginV=45"
+    has_subs = os.path.exists(srt_path) and os.path.getsize(srt_path) > 20
+
+    if has_subs:
+        try:
+            subprocess.run([
+                "ffmpeg", "-y",
+                "-i", "merged_bg.mp4",
+                "-i", audio_path,
+                "-shortest",
+                "-vf", f"subtitles={srt_path}:force_style='{sub_style}'",
+                "-af", "loudnorm",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-c:a", "aac", "-b:a", "192k",
+                "-movflags", "+faststart",
+                out_path
+            ], check=True)
+            return out_path
+        except subprocess.CalledProcessError:
+            print("Subtitle burn-in failed; falling back to clean 16:9 HD video without burned subs...")
+
+    # Fallback: clean 16:9 Full HD video + normalized audio
     subprocess.run([
         "ffmpeg", "-y",
         "-i", "merged_bg.mp4",
         "-i", audio_path,
         "-shortest",
-        "-vf", f"subtitles={srt_path}:force_style='{sub_style}'",
         "-af", "loudnorm",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
         "-c:a", "aac", "-b:a", "192k",
