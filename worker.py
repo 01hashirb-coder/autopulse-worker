@@ -24,7 +24,7 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
 USED_TOPICS_FILE = "used_topics.json"
 MUSIC_DIR = "assets/music"
-VOICE = "en-US-ChristopherNeural"  # Documentary style deep voice
+VOICE = "en-US-ChristopherNeural"
 
 # ==========================================
 # 2. YOUTUBE AUTH
@@ -191,7 +191,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 # ==========================================
 def download_stock_clips(keywords, target_count=10):
     clip_urls = []
-    # 1. Pexels
     if PEXELS_API_KEY:
         headers = {"Authorization": PEXELS_API_KEY}
         for kw in keywords:
@@ -212,7 +211,6 @@ def download_stock_clips(keywords, target_count=10):
             except Exception as e:
                 print(f"[Pexels skip] {kw}: {e}")
 
-    # 2. Pixabay fallback/mix
     if PIXABAY_API_KEY and len(clip_urls) < target_count:
         for kw in keywords:
             if len(clip_urls) >= target_count:
@@ -253,7 +251,6 @@ def render_documentary(clips, audio_path, ass_path, badge_text="DEEP DIVE", outp
     if not clips:
         raise RuntimeError("No HD clips downloaded! Check PEXELS_API_KEY or PIXABAY_API_KEY.")
 
-    # Normalize every clip to 1920x1080 @ 30fps and silent
     norm_clips = []
     for i, c in enumerate(clips):
         nc = f"clips/norm_{i:02d}.mp4"
@@ -266,21 +263,18 @@ def render_documentary(clips, audio_path, ass_path, badge_text="DEEP DIVE", outp
         if subprocess.run(cmd).returncode == 0:
             norm_clips.append(nc)
 
-    # Repeat clips list until we cover full narration duration
     concat_file = "concat.txt"
     with open(concat_file, "w") as f:
         for _ in range(max(1, int(duration // (len(norm_clips) * 6)) + 2)):
             for nc in norm_clips:
                 f.write(f"file '{os.path.abspath(nc)}'\n")
 
-    # Join clips
     joined = "joined_raw.mp4"
     subprocess.run([
         "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_file,
         "-t", str(duration), "-c", "copy", joined
     ], check=True)
 
-    # Visual overlays (Color grade + Vignette + Progress bar + Badge + ASS Subs)
     safe_badge = badge_text.upper().replace("'", "")[:18]
     vf_chain = (
         "eq=contrast=1.08:saturation=1.15:brightness=-0.03,vignette=PI/5,"
@@ -290,7 +284,6 @@ def render_documentary(clips, audio_path, ass_path, badge_text="DEEP DIVE", outp
         f"ass={ass_path}"
     )
 
-    # Check optional local music in assets/music/
     music_files = []
     if os.path.isdir(MUSIC_DIR):
         music_files = [os.path.join(MUSIC_DIR, f) for f in os.listdir(MUSIC_DIR) if f.endswith(".mp3")]
@@ -341,7 +334,6 @@ def generate_thumbnail(title_text, image_prompt, output_path="thumbnail.jpg"):
     img = Image.open(bg_path).convert("RGBA").resize((1280, 720))
     img = ImageEnhance.Contrast(img).enhance(1.25)
 
-    # Dark left gradient for text readability
     overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
     draw_ov = ImageDraw.Draw(overlay)
     for x in range(860):
