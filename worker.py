@@ -1,325 +1,448 @@
 import os
 import json
-import asyncio
 import random
+import asyncio
 import textwrap
-import requests
 import subprocess
+import urllib.parse
+import requests
+from PIL import Image, ImageDraw, ImageFont, ImageEnhance
 import edge_tts
-from PIL import Image, ImageDraw, ImageFont
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "")
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+# ==========================================
+# 1. ENVIRONMENT SECRETS (GitHub Secrets)
+# ==========================================
+YT_CLIENT_ID = os.environ["YT_CLIENT_ID"]
+YT_CLIENT_SECRET = os.environ["YT_CLIENT_SECRET"]
+YT_REFRESH_TOKEN = os.environ["YT_REFRESH_TOKEN"]
+PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "")
 PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "")
-YT_CLIENT_ID = os.environ.get("YT_CLIENT_ID", "")
-YT_CLIENT_SECRET = os.environ.get("YT_CLIENT_SECRET", "")
-YT_REFRESH_TOKEN = os.environ.get("YT_REFRESH_TOKEN", "")
-NICHE_QUERY = os.environ.get("NICHE_QUERY", "AI automation tools")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
+USED_TOPICS_FILE = "used_topics.json"
+MUSIC_DIR = "assets/music"
+VOICE = "en-US-ChristopherNeural"  # Documentary style deep voice
 
-def get_trending_topic():
-    url = (
-        f"https://www.googleapis.com/youtube/v3/search"
-        f"?part=snippet&type=video&order=viewCount&maxResults=15"
-        f"&q={requests.utils.quote(NICHE_QUERY)}&key={YOUTUBE_API_KEY}"
-    )
-    r = requests.get(url, timeout=20)
-    r.raise_for_status()
-    items = r.json().get("items", [])
-    if not items:
-        return "Top AI Automation Tools 2026"
-    return random.choice(items)["snippet"]["title"]
-
-
-def generate_pack_with_gemini(reference_title):
-    prompt = f"""You are a senior YouTube scriptwriter and SEO expert creating a 100% ORIGINAL, high-retention 16:9 LONG-FORM YouTube video inspired by: "{reference_title}".
-Return ONLY valid JSON with these exact keys:
-{{
-  "title": "High-CTR YouTube video title under 68 chars",
-  "thumbnail_text": "SHORT PUNCHY 3-4 WORDS IN CAPS",
-  "description": "Detailed 3-paragraph SEO-rich YouTube description explaining what viewers will learn, key takeaways, and a subscribe call to action. End with 5 relevant hashtags.",
-  "tags": ["ai automation", "artificial intelligence", "ai tools 2026", "productivity", "automation tutorial", "tech guide", "workflow automation", "make money with ai", "future of tech", "digital tools", "free ai tools", "smart workflow", "autopulse", "ai tips"],
-  "visual_queries": [
-    "artificial intelligence",
-    "computer coding",
-    "futuristic technology",
-    "digital workflow",
-    "modern workspace",
-    "data network",
-    "robot technology",
-    "software developer"
-  ],
-  "script": "Write an engaging 420 to 500 word spoken script (about 3 minutes long). Start with a strong hook, explain 4 clear practical points with real examples, and end with a natural subscribe call to action. Plain spoken English only, NO stage directions, NO brackets, NO markdown."
-}}"""
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
-    r = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=45)
-    try:
-        raw = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        cleaned = raw.replace("```json", "").replace("```", "").strip()
-        return json.loads(cleaned)
-    except Exception:
-        return {
-            "title": f"{reference_title[:45]} - Complete Guide",
-            "thumbnail_text": "MASTER AI NOW",
-            "description": (
-                f"In this complete breakdown, we explore practical strategies inspired by {reference_title}.\n\n"
-                "You will learn how to automate repetitive tasks, boost productivity, and use free modern tools to save hours every single day.\n\n"
-                "Like, share, and subscribe for more practical tech and AI automation breakdowns!\n\n"
-                "#AI #Automation #Productivity #Tech #Tutorial"
-            ),
-            "tags": ["ai automation", "artificial intelligence", "ai tools", "productivity", "tech tutorial", "workflow", "free ai tools", "future tech", "digital tools", "smart work", "ai guide", "autopulse"],
-            "visual_queries": ["technology", "computer", "coding", "office", "abstract digital", "server room", "circuit board", "workspace"],
-            "script": (
-                "Most people are still wasting hours every single day doing repetitive digital work manually. "
-                "In this video, we break down how modern AI automation tools can handle research, scripting, and workflow management for you automatically. "
-                "First, identify the tasks you repeat daily like drafting emails, summarizing notes, or organizing data. "
-                "Second, connect free AI assistants and cloud workers so those tasks trigger on a schedule without you even opening your laptop. "
-                "Third, always review your output quality and refine your prompts so every result looks crisp and professional. "
-                "Fourth, track what saves you the most time and double down on those exact workflows every week. "
-                "When you combine these four steps, you save dozens of hours and focus only on high-value creative decisions. "
-                "If you found this helpful, hit like and subscribe to AutoPulse for more practical automation breakdowns."
-            )
-        }
-
-
-def download_pixabay_clips(queries, max_clips=8):
-    clips = []
-    seen_urls = set()
-    for i, q in enumerate(queries[:max_clips]):
-        try:
-            url = f"https://pixabay.com/api/videos/?key={PIXABAY_API_KEY}&q={requests.utils.quote(q)}&video_type=film&per_page=5"
-            r = requests.get(url, timeout=20)
-            hits = r.json().get("hits", [])
-            if not hits:
-                r = requests.get(f"https://pixabay.com/api/videos/?key={PIXABAY_API_KEY}&q=technology&per_page=5", timeout=20)
-                hits = r.json().get("hits", [])
-            for hit in hits:
-                vid = hit["videos"].get("large") or hit["videos"].get("medium")
-                if not vid:
-                    continue
-                vurl = vid["url"]
-                if vurl in seen_urls:
-                    continue
-                seen_urls.add(vurl)
-                out_file = f"clip_{i}.mp4"
-                vr = requests.get(vurl, stream=True, timeout=60)
-                with open(out_file, "wb") as f:
-                    for chunk in vr.iter_content(chunk_size=1024 * 256):
-                        if chunk:
-                            f.write(chunk)
-                norm_file = f"norm_{i}.mp4"
-                vf = (
-                    "scale=1920:1080:force_original_aspect_ratio=increase,"
-                    "crop=1920:1080,fps=30,"
-                    "zoompan=z='min(zoom+0.0005,1.08)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1920x1080,"
-                    "fade=t=in:st=0:d=0.4,fade=t=out:st=8.6:d=0.4,format=yuv420p"
-                )
-                subprocess.run([
-                    "ffmpeg", "-y", "-i", out_file,
-                    "-t", "9",
-                    "-vf", vf,
-                    "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                    norm_file
-                ], check=True)
-                clips.append(norm_file)
-                break
-        except Exception as e:
-            print(f"Skipping clip for '{q}':", e)
-    if not clips:
-        raise RuntimeError("No Pixabay clips could be downloaded.")
-    return clips
-
-
-def create_thumbnail(first_clip_path, thumb_text, out_path="thumbnail.jpg"):
-    frame_path = "bg_frame.jpg"
-    subprocess.run([
-        "ffmpeg", "-y", "-i", first_clip_path, "-ss", "00:00:02",
-        "-vframes", "1", frame_path
-    ], check=True)
-
-    img = Image.open(frame_path).convert("RGBA").resize((1280, 720))
-    overlay = Image.new("RGBA", img.size, (10, 14, 28, 140))
-    img = Image.alpha_composite(img, overlay)
-    draw = ImageDraw.Draw(img)
-
-    font_paths = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-    ]
-    font = None
-    for fp in font_paths:
-        if os.path.exists(fp):
-            font = ImageFont.truetype(fp, 94)
-            break
-    if font is None:
-        font = ImageFont.load_default()
-
-    wrapped = textwrap.fill(thumb_text.upper(), width=14)
-    bbox = draw.multiline_textbbox((0, 0), wrapped, font=font, align="center")
-    w = bbox[2] - bbox[0]
-    h = bbox[3] - bbox[1]
-    x = (1280 - w) / 2
-    y = (720 - h) / 2
-
-    draw.rectangle([28, 28, 1252, 692], outline=(255, 200, 0, 230), width=12)
-    draw.multiline_text((x + 6, y + 6), wrapped, font=font, fill=(0, 0, 0, 255), align="center")
-    draw.multiline_text((x, y), wrapped, font=font, fill=(255, 255, 255, 255), align="center")
-
-    img.convert("RGB").save(out_path, "JPEG", quality=92)
-    return out_path
-
-
-async def generate_voiceover_and_subs(text, audio_path="voice.mp3", srt_path="subs.srt"):
-    communicate = edge_tts.Communicate(text, "en-US-ChristopherNeural", rate="+0%")
-    submaker = edge_tts.SubMaker()
-    with open(audio_path, "wb") as audio_file:
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                audio_file.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
-                submaker.feed(chunk)
-    with open(srt_path, "w", encoding="utf-8") as srt_file:
-        srt_file.write(submaker.get_srt())
-    return audio_path, srt_path
-
-
-def get_audio_duration(audio_path):
-    cmd = [
-        "ffprobe", "-v", "error", "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1", audio_path
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=True)
-    return float(res.stdout.strip())
-
-
-def render_long_video(clips, audio_path="voice.mp3", srt_path="subs.srt", out_path="output.mp4"):
-    audio_dur = get_audio_duration(audio_path)
-    print(f"Target video duration: {audio_dur:.1f}s using {len(clips)} unique clips")
-
-    concat_lines = []
-    est_dur = 0.0
-    idx = 0
-    while est_dur < audio_dur + 9:
-        concat_lines.append(f"file '{clips[idx % len(clips)]}'\n")
-        est_dur += 9.0
-        idx += 1
-
-    with open("concat.txt", "w", encoding="utf-8") as f:
-        f.writelines(concat_lines)
-
-    subprocess.run([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "concat.txt",
-        "-c", "copy", "merged_bg.mp4"
-    ], check=True)
-
-    # First try burning subtitles if subs.srt is non-empty
-    sub_style = "FontName=DejaVu Sans,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Alignment=2,MarginV=45"
-    has_subs = os.path.exists(srt_path) and os.path.getsize(srt_path) > 20
-
-    if has_subs:
-        try:
-            subprocess.run([
-                "ffmpeg", "-y",
-                "-i", "merged_bg.mp4",
-                "-i", audio_path,
-                "-shortest",
-                "-vf", f"subtitles={srt_path}:force_style='{sub_style}'",
-                "-af", "loudnorm",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                "-c:a", "aac", "-b:a", "192k",
-                "-movflags", "+faststart",
-                out_path
-            ], check=True)
-            return out_path
-        except subprocess.CalledProcessError:
-            print("Subtitle burn-in failed; falling back to clean 16:9 HD video without burned subs...")
-
-    # Fallback: clean 16:9 Full HD video + normalized audio
-    subprocess.run([
-        "ffmpeg", "-y",
-        "-i", "merged_bg.mp4",
-        "-i", audio_path,
-        "-shortest",
-        "-af", "loudnorm",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-        "-c:a", "aac", "-b:a", "192k",
-        "-movflags", "+faststart",
-        out_path
-    ], check=True)
-    return out_path
-
-
-def upload_to_youtube(video_path, thumb_path, title, description, tags):
-    if not (YT_CLIENT_ID and YT_CLIENT_SECRET and YT_REFRESH_TOKEN):
-        print("Skipping YouTube upload: OAuth secrets not set.")
-        return None
+# ==========================================
+# 2. YOUTUBE AUTH
+# ==========================================
+def get_youtube_service():
     creds = Credentials(
-        None,
+        token=None,
         refresh_token=YT_REFRESH_TOKEN,
         token_uri="https://oauth2.googleapis.com/token",
         client_id=YT_CLIENT_ID,
         client_secret=YT_CLIENT_SECRET,
+        scopes=[
+            "https://www.googleapis.com/auth/youtube.upload",
+            "https://www.googleapis.com/auth/youtube"
+        ],
     )
-    youtube = build("youtube", "v3", credentials=creds)
+    return build("youtube", "v3", credentials=creds)
+
+# ==========================================
+# 3. TOPIC TRACKING (Duplicate Guard)
+# ==========================================
+def load_used_topics():
+    if os.path.exists(USED_TOPICS_FILE):
+        with open(USED_TOPICS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return []
+
+def save_used_topic(topic):
+    topics = load_used_topics()
+    if topic not in topics:
+        topics.append(topic)
+        with open(USED_TOPICS_FILE, "w", encoding="utf-8") as f:
+            json.dump(topics, f, indent=2)
+
+# ==========================================
+# 4. AI SCRIPT, SEO, TAGS & VISUAL KEYWORDS
+# ==========================================
+def generate_documentary_pack():
+    used = load_used_topics()
+    fallback_topics = [
+        "The Hidden Economy of Abandoned Megacities",
+        "How One Algorithm Changed Global Finance Forever",
+        "The Dark Side of Deep Sea Internet Cables",
+        "Why Ancient Roman Concrete Outlasts Modern Buildings",
+        "Inside the Silent War for Microchip Supremacy"
+    ]
+    available = [t for t in fallback_topics if t not in used]
+    chosen_topic = random.choice(available) if available else random.choice(fallback_topics)
+
+    if GEMINI_API_KEY:
+        prompt = f"""
+        Create a complete YouTube mini-documentary package (around 4 minutes when spoken, ~550-650 words).
+        Avoid these already used topics: {used[-15:]}
+        Return ONLY valid JSON with these exact keys:
+        {{
+          "topic": "Catchy viral documentary topic",
+          "title": "High-CTR YouTube Title under 85 characters",
+          "badge": "2-word badge like DEEP DIVE or HIDDEN TRUTH",
+          "script": "Full engaging narration script with a strong hook and smooth storytelling. No stage directions, only spoken words.",
+          "keywords": ["6 to 10 concrete visual search terms for stock HD videos like 'server room dark', 'cargo ship ocean', 'city night drone'"],
+          "thumbnail_prompt": "Dramatic cinematic photography prompt for thumbnail background, no text",
+          "description": "300-word SEO description with hook, summary, and bullet highlights (no hashtags here)",
+          "hashtags": ["#documentary", "#history", "#technology", "#explained", "#viral"],
+          "tags": ["15 to 20 high-ranking SEO tags without # symbol"]
+        }}
+        """
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
+        try:
+            r = requests.post(
+                url,
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=60
+            )
+            r.raise_for_status()
+            raw_text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            raw_text = raw_text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+            return json.loads(raw_text)
+        except Exception as e:
+            print(f"[WARNING] Gemini fallback triggered: {e}")
+
+    return {
+        "topic": chosen_topic,
+        "title": f"{chosen_topic} | Mini Documentary",
+        "badge": "DEEP DIVE",
+        "script": (
+            f"Have you ever wondered about {chosen_topic}? "
+            "Behind the headlines, there is a story most people never hear. "
+            "Over the past decade, engineers, economists, and researchers have uncovered patterns "
+            "that reshape how we understand the modern world. Every small decision creates a ripple effect "
+            "across global systems, connecting cities, technology, and human ambition in unexpected ways. "
+            "Stay with us as we break down the real forces driving this phenomenon."
+        ),
+        "keywords": ["city night drone", "technology server room", "ocean waves aerial", "modern architecture", "typing laptop dark"],
+        "thumbnail_prompt": f"Dramatic dark cinematic scene representing {chosen_topic}, moody lighting, 4k",
+        "description": f"In this mini documentary, we explore {chosen_topic} and uncover the hidden facts behind it.\n\nSubscribe for more deep-dive documentaries.",
+        "hashtags": ["#documentary", "#deepdive", "#explained", "#facts", "#trending"],
+        "tags": ["mini documentary", "explained", "deep dive", "facts", "educational", chosen_topic.lower()]
+    }
+
+# ==========================================
+# 5. VOICEOVER + WORD TIMINGS (edge-tts)
+# ==========================================
+async def build_voiceover_and_timings(text, audio_path="voice.mp3"):
+    communicate = edge_tts.Communicate(text, VOICE)
+    word_timings = []
+    with open(audio_path, "wb") as f:
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                f.write(chunk["data"])
+            elif chunk["type"] == "WordBoundary":
+                start = chunk["offset"] / 10_000_000.0
+                dur = chunk["duration"] / 10_000_000.0
+                word_timings.append((chunk["text"], start, start + dur))
+    return audio_path, word_timings
+
+def get_media_duration(path):
+    cmd = [
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", path
+    ]
+    out = subprocess.check_output(cmd).decode().strip()
+    return float(out)
+
+# ==========================================
+# 6. ANIMATED ASS SUBTITLES (Bold + Pop-in)
+# ==========================================
+def create_ass_subtitles(words_with_timing, output_ass="subtitles.ass", width=1920, height=1080):
+    def fmt_time(seconds):
+        h = int(seconds // 3600)
+        m = int((seconds % 3600) // 60)
+        s = seconds % 60
+        return f"{h}:{m:02d}:{s:05.2f}"
+
+    header = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {width}
+PlayResY: {height}
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,62,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,80,80,105,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    lines = [header]
+    chunk_size = 4
+    for i in range(0, len(words_with_timing), chunk_size):
+        chunk = words_with_timing[i:i + chunk_size]
+        if not chunk:
+            continue
+        start_t = fmt_time(chunk[0][1])
+        end_t = fmt_time(chunk[-1][2])
+        text = " ".join([w[0].upper() for w in chunk]).replace("{", "").replace("}", "")
+        styled = r"{\fscx85\fscy85\t(0,110,\fscx100\fscy100)\c&H0000FFFF&}" + text
+        lines.append(f"Dialogue: 0,{start_t},{end_t},Default,,0,0,0,,{styled}\n")
+
+    with open(output_ass, "w", encoding="utf-8") as f:
+        f.writelines(lines)
+    return output_ass
+
+# ==========================================
+# 7. MULTI-SOURCE HD VIDEO CLIPS (No Photos)
+# ==========================================
+def download_stock_clips(keywords, target_count=10):
+    clip_urls = []
+    # 1. Pexels
+    if PEXELS_API_KEY:
+        headers = {"Authorization": PEXELS_API_KEY}
+        for kw in keywords:
+            if len(clip_urls) >= target_count:
+                break
+            try:
+                r = requests.get(
+                    "[https://api.pexels.com/videos/search](https://api.pexels.com/videos/search)",
+                    headers=headers,
+                    params={"query": kw, "orientation": "landscape", "per_page": 3},
+                    timeout=30
+                )
+                for v in r.json().get("videos", []):
+                    files = sorted(v.get("video_files", []), key=lambda x: x.get("width", 0), reverse=True)
+                    hd = next((f for f in files if f.get("width", 0) <= 1920 and f.get("link")), None)
+                    if hd:
+                        clip_urls.append(hd["link"])
+            except Exception as e:
+                print(f"[Pexels skip] {kw}: {e}")
+
+    # 2. Pixabay fallback/mix
+    if PIXABAY_API_KEY and len(clip_urls) < target_count:
+        for kw in keywords:
+            if len(clip_urls) >= target_count:
+                break
+            try:
+                r = requests.get(
+                    "[https://pixabay.com/api/videos/](https://pixabay.com/api/videos/)",
+                    params={"key": PIXABAY_API_KEY, "q": kw, "per_page": 3},
+                    timeout=30
+                )
+                for h in r.json().get("hits", []):
+                    link = h.get("videos", {}).get("medium", {}).get("url")
+                    if link:
+                        clip_urls.append(link)
+            except Exception as e:
+                print(f"[Pixabay skip] {kw}: {e}")
+
+    local_clips = []
+    os.makedirs("clips", exist_ok=True)
+    for idx, url in enumerate(clip_urls[:target_count]):
+        out = f"clips/clip_{idx:02d}.mp4"
+        try:
+            with requests.get(url, stream=True, timeout=60) as resp:
+                resp.raise_for_status()
+                with open(out, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=1024 * 256):
+                        f.write(chunk)
+            local_clips.append(out)
+        except Exception as e:
+            print(f"[Download skip] {idx}: {e}")
+    return local_clips
+
+# ==========================================
+# 8. PRO FFMPEG RENDER (Grade + Progress + Badge + Music + ASS)
+# ==========================================
+def render_documentary(clips, audio_path, ass_path, badge_text="DEEP DIVE", output_path="final_video.mp4"):
+    duration = get_media_duration(audio_path)
+    if not clips:
+        raise RuntimeError("No HD clips downloaded! Check PEXELS_API_KEY or PIXABAY_API_KEY.")
+
+    # Normalize every clip to 1920x1080 @ 30fps and silent
+    norm_clips = []
+    for i, c in enumerate(clips):
+        nc = f"clips/norm_{i:02d}.mp4"
+        cmd = [
+            "ffmpeg", "-y", "-i", c,
+            "-t", "10",
+            "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,format=yuv420p",
+            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", nc
+        ]
+        if subprocess.run(cmd).returncode == 0:
+            norm_clips.append(nc)
+
+    # Repeat clips list until we cover full narration duration
+    concat_file = "concat.txt"
+    with open(concat_file, "w") as f:
+        for _ in range(max(1, int(duration // (len(norm_clips) * 6)) + 2)):
+            for nc in norm_clips:
+                f.write(f"file '{os.path.abspath(nc)}'\n")
+
+    # Join clips
+    joined = "joined_raw.mp4"
+    subprocess.run([
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_file,
+        "-t", str(duration), "-c", "copy", joined
+    ], check=True)
+
+    # Visual overlays (Color grade + Vignette + Progress bar + Badge + ASS Subs)
+    safe_badge = badge_text.upper().replace("'", "")[:18]
+    vf_chain = (
+        "eq=contrast=1.08:saturation=1.15:brightness=-0.03,vignette=PI/5,"
+        f"drawbox=x=0:y=ih-10:w=iw*(t/{duration}):h=10:color=yellow@0.9:t=fill,"
+        "drawbox=x=40:y=40:w=300:h=56:color=black@0.65:t=fill,"
+        f"drawtext=text='{safe_badge}':fontcolor=yellow:fontsize=28:x=62:y=56,"
+        f"ass={ass_path}"
+    )
+
+    # Check optional local music in assets/music/
+    music_files = []
+    if os.path.isdir(MUSIC_DIR):
+        music_files = [os.path.join(MUSIC_DIR, f) for f in os.listdir(MUSIC_DIR) if f.endswith(".mp3")]
+
+    if music_files:
+        bg_music = random.choice(music_files)
+        cmd = [
+            "ffmpeg", "-y",
+            "-i", joined,
+            "-i", audio_path,
+            "-stream_loop", "-1", "-i", bg_music,
+            "-filter_complex",
+            f"[0:v]{vf_chain}[v];[2:a]volume=0.12[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[a]",
+            "-map", "[v]", "-map", "[a]",
+            "-t", str(duration),
+            "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+            "-c:a", "aac", "-b:a", "192k",
+            output_path
+        ]
+    else:
+        cmd = [
+            "ffmpeg", "-y",
+            "-i", joined,
+            "-i", audio_path,
+            "-vf", vf_chain,
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-t", str(duration),
+            "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+            "-c:a", "aac", "-b:a", "192k",
+            output_path
+        ]
+
+    subprocess.run(cmd, check=True)
+    return output_path
+
+# ==========================================
+# 9. AUTO HIGH-CTR THUMBNAIL (Pollinations + Pillow)
+# ==========================================
+def generate_thumbnail(title_text, image_prompt, output_path="thumbnail.jpg"):
+    encoded = urllib.parse.quote(f"{image_prompt}, dramatic cinematic lighting, 4k, ultra detailed, no text")
+    url = f"[https://image.pollinations.ai/prompt/](https://image.pollinations.ai/prompt/){encoded}?width=1280&height=720&nologo=true"
+    resp = requests.get(url, timeout=60)
+    resp.raise_for_status()
+    bg_path = "raw_thumb.jpg"
+    with open(bg_path, "wb") as f:
+        f.write(resp.content)
+
+    img = Image.open(bg_path).convert("RGBA").resize((1280, 720))
+    img = ImageEnhance.Contrast(img).enhance(1.25)
+
+    # Dark left gradient for text readability
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    draw_ov = ImageDraw.Draw(overlay)
+    for x in range(860):
+        alpha = int(210 * (1 - x / 860))
+        draw_ov.line([(x, 0), (x, 720)], fill=(0, 0, 0, alpha))
+    img = Image.alpha_composite(img, overlay).convert("RGB")
+
+    draw = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 82)
+    except Exception:
+        font = ImageFont.load_default()
+
+    wrapped = textwrap.wrap(title_text.upper(), width=14)[:3]
+    y = 180
+    for idx, line in enumerate(wrapped):
+        color = (255, 220, 0) if idx == 0 else (255, 255, 255)
+        for dx, dy in [(-4, -4), (4, -4), (-4, 4), (4, 4), (0, 4), (0, -4), (4, 0), (-4, 0)]:
+            draw.text((60 + dx, y + dy), line, font=font, fill=(0, 0, 0))
+        draw.text((60, y), line, font=font, fill=color)
+        y += 102
+
+    draw.rectangle([0, 0, 1279, 719], outline=(255, 220, 0), width=12)
+    img.save(output_path, "JPEG", quality=92)
+    return output_path
+
+# ==========================================
+# 10. YOUTUBE UPLOAD (SEO + Hashtags + Tags + Thumbnail)
+# ==========================================
+def upload_to_youtube(youtube, video_path, thumb_path, title, description_body, tags_list, hashtags_list):
+    hashtags_str = " ".join([h if h.startswith("#") else f"#{h}" for h in hashtags_list[:15]])
+    full_description = f"{description_body.strip()}\n\n{'-' * 30}\n{hashtags_str}"
+
+    clean_tags, total_len = [], 0
+    for t in tags_list:
+        t = t.strip()
+        if t and total_len + len(t) + 1 <= 490:
+            clean_tags.append(t)
+            total_len += len(t) + 1
+
     body = {
         "snippet": {
-            "title": title,
-            "description": description,
-            "tags": tags,
-            "categoryId": "28"
+            "title": title[:100],
+            "description": full_description[:4950],
+            "tags": clean_tags,
+            "categoryId": "27"
         },
         "status": {
             "privacyStatus": "public",
             "selfDeclaredMadeForKids": False
         }
     }
-    media = MediaFileUpload(video_path, mimetype="video/mp4", resumable=True)
-    req = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
-    resp = req.execute()
-    video_id = resp.get("id")
-    print("Uploaded successfully! Video ID:", video_id)
 
-    if video_id and os.path.exists(thumb_path):
+    media = MediaFileUpload(video_path, chunksize=-1, resumable=True, mimetype="video/mp4")
+    response = youtube.videos().insert(part="snippet,status", body=body, media_body=media).execute()
+    video_id = response["id"]
+    print(f"[OK] Video uploaded: [https://youtu.be/](https://youtu.be/){video_id}")
+
+    if thumb_path and os.path.exists(thumb_path):
         try:
             youtube.thumbnails().set(
                 videoId=video_id,
                 media_body=MediaFileUpload(thumb_path, mimetype="image/jpeg")
             ).execute()
-            print("Custom thumbnail uploaded successfully!")
+            print(f"[OK] Thumbnail set successfully!")
         except Exception as e:
-            print("Thumbnail upload skipped (check phone verification in YouTube Studio):", e)
+            print(f"[WARNING] Thumbnail upload failed (Check channel phone verification): {e}")
+
     return video_id
 
-
+# ==========================================
+# MAIN PIPELINE
+# ==========================================
 def main():
-    print("1. Scanning YouTube trends...")
-    ref_title = get_trending_topic()
-    print("Reference:", ref_title)
+    print("1) Generating documentary topic & SEO pack...")
+    pack = generate_documentary_pack()
 
-    print("2. Generating 16:9 long-form script, thumbnail text & full SEO pack...")
-    pack = generate_pack_with_gemini(ref_title)
-    print("Title:", pack["title"])
+    print("2) Generating voiceover & word timings...")
+    audio_path, word_timings = asyncio.run(build_voiceover_and_timings(pack["script"], "voice.mp3"))
 
-    print("3. Downloading 8 unique HD film clips with cinematic zoom & fade...")
-    queries = pack.get("visual_queries", ["technology", "coding", "office", "digital", "ai", "server", "robot", "workspace"])
-    clips = download_pixabay_clips(queries, max_clips=8)
+    print("3) Building animated ASS subtitles...")
+    ass_path = create_ass_subtitles(word_timings, "subtitles.ass")
 
-    print("4. Creating custom 1280x720 YouTube thumbnail...")
-    thumb_path = create_thumbnail(clips[0], pack.get("thumbnail_text", pack["title"][:22]))
+    print("4) Downloading HD stock video clips...")
+    clips = download_stock_clips(pack["keywords"], target_count=10)
 
-    print("5. Generating voiceover + SRT subtitles with Edge-TTS...")
-    asyncio.run(generate_voiceover_and_subs(pack["script"]))
+    print("5) Rendering documentary with pro effects...")
+    final_video = render_documentary(clips, audio_path, ass_path, badge_text=pack.get("badge", "DEEP DIVE"))
 
-    print("6. Rendering 16:9 Full HD multi-clip video with subtitles...")
-    render_long_video(clips)
+    print("6) Generating high-CTR thumbnail...")
+    thumb_path = generate_thumbnail(pack["title"], pack["thumbnail_prompt"], "thumbnail.jpg")
 
-    print("7. Uploading video, SEO tags, description & custom thumbnail to YouTube...")
-    upload_to_youtube("output.mp4", thumb_path, pack["title"], pack["description"], pack.get("tags", []))
-    print("AutoPulse cycle complete!")
+    print("7) Uploading video + SEO + tags + thumbnail to YouTube...")
+    youtube = get_youtube_service()
+    upload_to_youtube(
+        youtube, final_video, thumb_path,
+        pack["title"], pack["description"], pack["tags"], pack["hashtags"]
+    )
 
+    save_used_topic(pack["topic"])
+    print("[DONE] AutoPulse documentary pipeline completed!")
 
 if __name__ == "__main__":
     main()
