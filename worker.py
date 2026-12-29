@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import random
 import asyncio
@@ -11,6 +12,13 @@ import edge_tts
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+
+# ==========================================
+# HELPER: Auto-clean Markdown URLs if any
+# ==========================================
+def clean_url(url):
+    match = re.search(r"https?://[^\s\)\]\'\"]+", url)
+    return match.group(0) if match else url
 
 # ==========================================
 # 1. ENVIRONMENT SECRETS (GitHub Secrets)
@@ -33,12 +41,12 @@ def get_youtube_service():
     creds = Credentials(
         token=None,
         refresh_token=YT_REFRESH_TOKEN,
-        token_uri="https://oauth2.googleapis.com/token",
+        token_uri=clean_url("https://oauth2.googleapis.com/token"),
         client_id=YT_CLIENT_ID,
         client_secret=YT_CLIENT_SECRET,
         scopes=[
-            "https://www.googleapis.com/auth/youtube.upload",
-            "https://www.googleapis.com/auth/youtube"
+            clean_url("https://www.googleapis.com/auth/youtube.upload"),
+            clean_url("https://www.googleapis.com/auth/youtube")
         ],
     )
     return build("youtube", "v3", credentials=creds)
@@ -91,7 +99,7 @@ def generate_documentary_pack():
           "tags": ["15 to 20 high-ranking SEO tags without # symbol"]
         }}
         """
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
+        url = clean_url(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}")
         try:
             r = requests.post(
                 url,
@@ -198,7 +206,7 @@ def download_stock_clips(keywords, target_count=10):
                 break
             try:
                 r = requests.get(
-                    "[https://api.pexels.com/videos/search](https://api.pexels.com/videos/search)",
+                    clean_url("[https://api.pexels.com/videos/search](https://api.pexels.com/videos/search)"),
                     headers=headers,
                     params={"query": kw, "orientation": "landscape", "per_page": 3},
                     timeout=30
@@ -217,7 +225,7 @@ def download_stock_clips(keywords, target_count=10):
                 break
             try:
                 r = requests.get(
-                    "[https://pixabay.com/api/videos/](https://pixabay.com/api/videos/)",
+                    clean_url("[https://pixabay.com/api/videos/](https://pixabay.com/api/videos/)"),
                     params={"key": PIXABAY_API_KEY, "q": kw, "per_page": 3},
                     timeout=30
                 )
@@ -324,7 +332,7 @@ def render_documentary(clips, audio_path, ass_path, badge_text="DEEP DIVE", outp
 # ==========================================
 def generate_thumbnail(title_text, image_prompt, output_path="thumbnail.jpg"):
     encoded = urllib.parse.quote(f"{image_prompt}, dramatic cinematic lighting, 4k, ultra detailed, no text")
-    url = f"[https://image.pollinations.ai/prompt/](https://image.pollinations.ai/prompt/){encoded}?width=1280&height=720&nologo=true"
+    url = clean_url(f"[https://image.pollinations.ai/prompt/](https://image.pollinations.ai/prompt/){encoded}?width=1280&height=720&nologo=true")
     resp = requests.get(url, timeout=60)
     resp.raise_for_status()
     bg_path = "raw_thumb.jpg"
