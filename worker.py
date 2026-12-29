@@ -1,448 +1,303 @@
-import os
-import re
-import json
-import random
-import asyncio
-import textwrap
-import subprocess
-import urllib.parse
-import requests
+import asyncio, datetime as dt, json, os, random, subprocess, textwrap, time, urllib.parse
+import requests, edge_tts
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance
-import edge_tts
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-# ==========================================
-# HELPER: Auto-clean Markdown URLs if any
-# ==========================================
-def clean_url(url):
-    match = re.search(r"https?://[^\s\)\]\'\"]+", url)
-    return match.group(0) if match else url
-
-# ==========================================
-# 1. ENVIRONMENT SECRETS (GitHub Secrets)
-# ==========================================
-YT_CLIENT_ID = os.environ["YT_CLIENT_ID"]
-YT_CLIENT_SECRET = os.environ["YT_CLIENT_SECRET"]
-YT_REFRESH_TOKEN = os.environ["YT_REFRESH_TOKEN"]
-PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY", "")
-PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "")
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-
-USED_TOPICS_FILE = "used_topics.json"
-MUSIC_DIR = "assets/music"
+ENV = os.environ
+GEMINI_KEY = ENV["GEMINI_API_KEY"]
+PIXABAY_KEY = ENV["PIXABAY_API_KEY"]
+NICHE = ENV.get("NICHE_QUERY", "AI automation tools")
+PRIVACY = ENV.get("PRIVACY", "private")
 VOICE = "en-US-ChristopherNeural"
+HISTORY = "used_topics.json"
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+W, H, FPS = 1920, 1080, 30
 
-# ==========================================
-# 2. YOUTUBE AUTH
-# ==========================================
-def get_youtube_service():
-    creds = Credentials(
-        token=None,
-        refresh_token=YT_REFRESH_TOKEN,
-        token_uri=clean_url("https://oauth2.googleapis.com/token"),
-        client_id=YT_CLIENT_ID,
-        client_secret=YT_CLIENT_SECRET,
-        scopes=[
-            clean_url("https://www.googleapis.com/auth/youtube.upload"),
-            clean_url("https://www.googleapis.com/auth/youtube")
-        ],
-    )
-    return build("youtube", "v3", credentials=creds)
 
-# ==========================================
-# 3. TOPIC TRACKING (Duplicate Guard)
-# ==========================================
-def load_used_topics():
-    if os.path.exists(USED_TOPICS_FILE):
-        with open(USED_TOPICS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
+def run(*args):
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True)
 
-def save_used_topic(topic):
-    topics = load_used_topics()
-    if topic not in topics:
-        topics.append(topic)
-        with open(USED_TOPICS_FILE, "w", encoding="utf-8") as f:
-            json.dump(topics, f, indent=2)
 
-# ==========================================
-# 4. AI SCRIPT, SEO, TAGS & VISUAL KEYWORDS
-# ==========================================
-def generate_documentary_pack():
-    used = load_used_topics()
-    fallback_topics = [
-        "The Hidden Economy of Abandoned Megacities",
-        "How One Algorithm Changed Global Finance Forever",
-        "The Dark Side of Deep Sea Internet Cables",
-        "Why Ancient Roman Concrete Outlasts Modern Buildings",
-        "Inside the Silent War for Microchip Supremacy"
-    ]
-    available = [t for t in fallback_topics if t not in used]
-    chosen_topic = random.choice(available) if available else random.choice(fallback_topics)
-
-    if GEMINI_API_KEY:
-        prompt = f"""
-        Create a complete YouTube mini-documentary package (around 4 minutes when spoken, ~550-650 words).
-        Avoid these already used topics: {used[-15:]}
-        Return ONLY valid JSON with these exact keys:
-        {{
-          "topic": "Catchy viral documentary topic",
-          "title": "High-CTR YouTube Title under 85 characters",
-          "badge": "2-word badge like DEEP DIVE or HIDDEN TRUTH",
-          "script": "Full engaging narration script with a strong hook and smooth storytelling. No stage directions, only spoken words.",
-          "keywords": ["6 to 10 concrete visual search terms for stock HD videos like 'server room dark', 'cargo ship ocean', 'city night drone'"],
-          "thumbnail_prompt": "Dramatic cinematic photography prompt for thumbnail background, no text",
-          "description": "300-word SEO description with hook, summary, and bullet highlights (no hashtags here)",
-          "hashtags": ["#documentary", "#history", "#technology", "#explained", "#viral"],
-          "tags": ["15 to 20 high-ranking SEO tags without # symbol"]
-        }}
-        """
-        url = clean_url(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}")
-        try:
-            r = requests.post(
-                url,
-                json={"contents": [{"parts": [{"text": prompt}]}]},
-                timeout=60
-            )
-            r.raise_for_status()
-            raw_text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-            raw_text = raw_text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-            return json.loads(raw_text)
-        except Exception as e:
-            print(f"[WARNING] Gemini fallback triggered: {e}")
-
-    return {
-        "topic": chosen_topic,
-        "title": f"{chosen_topic} | Mini Documentary",
-        "badge": "DEEP DIVE",
-        "script": (
-            f"Have you ever wondered about {chosen_topic}? "
-            "Behind the headlines, there is a story most people never hear. "
-            "Over the past decade, engineers, economists, and researchers have uncovered patterns "
-            "that reshape how we understand the modern world. Every small decision creates a ripple effect "
-            "across global systems, connecting cities, technology, and human ambition in unexpected ways. "
-            "Stay with us as we break down the real forces driving this phenomenon."
-        ),
-        "keywords": ["city night drone", "technology server room", "ocean waves aerial", "modern architecture", "typing laptop dark"],
-        "thumbnail_prompt": f"Dramatic dark cinematic scene representing {chosen_topic}, moody lighting, 4k",
-        "description": f"In this mini documentary, we explore {chosen_topic} and uncover the hidden facts behind it.\n\nSubscribe for more deep-dive documentaries.",
-        "hashtags": ["#documentary", "#deepdive", "#explained", "#facts", "#trending"],
-        "tags": ["mini documentary", "explained", "deep dive", "facts", "educational", chosen_topic.lower()]
-    }
-
-# ==========================================
-# 5. VOICEOVER + WORD TIMINGS (edge-tts)
-# ==========================================
-async def build_voiceover_and_timings(text, audio_path="voice.mp3"):
-    communicate = edge_tts.Communicate(text, VOICE)
-    word_timings = []
-    with open(audio_path, "wb") as f:
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                f.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
-                start = chunk["offset"] / 10_000_000.0
-                dur = chunk["duration"] / 10_000_000.0
-                word_timings.append((chunk["text"], start, start + dur))
-    return audio_path, word_timings
-
-def get_media_duration(path):
-    cmd = [
-        "ffprobe", "-v", "error", "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1", path
-    ]
-    out = subprocess.check_output(cmd).decode().strip()
+def duration(path):
+    out = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
+                                   "format=duration", "-of", "csv=p=0", path])
     return float(out)
 
-# ==========================================
-# 6. ANIMATED ASS SUBTITLES (Bold + Pop-in)
-# ==========================================
-def create_ass_subtitles(words_with_timing, output_ass="subtitles.ass", width=1920, height=1080):
-    def fmt_time(seconds):
-        h = int(seconds // 3600)
-        m = int((seconds % 3600) // 60)
-        s = seconds % 60
-        return f"{h}:{m:02d}:{s:05.2f}"
 
-    header = f"""[Script Info]
+def history():
+    try:
+        with open(HISTORY, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+
+
+# ---------- 1. Trend research ----------
+def trending_titles():
+    try:
+        since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)
+        yt = build("youtube", "v3", developerKey=ENV["YOUTUBE_API_KEY"])
+        res = yt.search().list(part="snippet", q=NICHE, type="video", order="viewCount",
+                               publishedAfter=since.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                               relevanceLanguage="en", maxResults=15).execute()
+        return [i["snippet"]["title"] for i in res["items"]]
+    except Exception as e:
+        print(f"[WARN] Trend search failed: {type(e).__name__}")
+        return []
+
+
+# ---------- 2. Script + SEO ----------
+def gemini_pack():
+    prompt = f"""You write original English YouTube documentaries.
+Niche: {NICHE}
+Trending titles this week (inspiration only, never copy): {trending_titles()}
+Already covered, do not repeat: {history()[-50:]}
+Write an 8-10 minute documentary with a fresh angle, a strong hook and real insight.
+Do not invent statistics, quotes or events.
+Return JSON with keys:
+topic, title (max 90 chars), thumb_text (2-4 words), thumb_prompt (cinematic, no text),
+description (150-250 words), tags (15 strings), hashtags (5 strings),
+scenes: 18-24 objects {{"narration": "60-80 spoken words", "keyword": "2-3 word stock footage search"}}"""
+    models = [ENV.get("GEMINI_MODEL"), "gemini-flash-latest", "gemini-flash-lite-latest"]
+    for model in filter(None, models):
+        for attempt in range(3):
+            try:
+                r = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": GEMINI_KEY},
+                    json={"contents": [{"parts": [{"text": prompt}]}],
+                          "generationConfig": {"responseMimeType": "application/json"}},
+                    timeout=240)
+                if r.status_code != 200:
+                    print(f"[WARN] {model}: HTTP {r.status_code} {r.text[:300]}")
+                    if r.status_code in (400, 401, 403, 404):
+                        break
+                    time.sleep(30 * (attempt + 1))
+                    continue
+                pack = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+                words = sum(len(s["narration"].split()) for s in pack["scenes"])
+                if words < 900:
+                    print(f"[WARN] Script too short ({words} words), retrying")
+                    continue
+                return pack
+            except Exception as e:
+                print(f"[WARN] {model}: {type(e).__name__}: {e}")
+                time.sleep(20)
+    raise SystemExit("Gemini failed. Nothing uploaded.")
+
+
+# ---------- 3. Voice + subtitles ----------
+async def speak(text, path):
+    words = []
+    com = edge_tts.Communicate(text, VOICE, boundary="WordBoundary")
+    with open(path, "wb") as f:
+        async for c in com.stream():
+            if c["type"] == "audio":
+                f.write(c["data"])
+            elif c["type"] == "WordBoundary":
+                start = c["offset"] / 1e7
+                words.append((c["text"], start, start + c["duration"] / 1e7))
+    return words
+
+
+def voice(text, idx):
+    for attempt in range(4):
+        try:
+            words = asyncio.run(speak(text, f"work/v{idx}.mp3"))
+            run("-i", f"work/v{idx}.mp3", "-ar", "48000", "-ac", "2", f"work/v{idx}.wav")
+            return words
+        except Exception as e:
+            print(f"[WARN] TTS retry {attempt + 1}: {e}")
+            time.sleep(10 * (attempt + 1))
+    raise SystemExit("TTS failed")
+
+
+def ts(sec):
+    cs = int(sec * 100)
+    return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
+
+
+def subtitles(words):
+    head = f"""[Script Info]
 ScriptType: v4.00+
-PlayResX: {width}
-PlayResY: {height}
+PlayResX: {W}
+PlayResY: {H}
 
 [V4+ Styles]
-Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Arial,62,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,80,80,105,1
+Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
+Style: D,DejaVu Sans,64,&H00FFFFFF,&H00000000,&H80000000,-1,1,4,2,2,80,80,100
 
 [Events]
-Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Format: Layer, Start, End, Style, Text
 """
-    lines = [header]
-    chunk_size = 4
-    for i in range(0, len(words_with_timing), chunk_size):
-        chunk = words_with_timing[i:i + chunk_size]
-        if not chunk:
-            continue
-        start_t = fmt_time(chunk[0][1])
-        end_t = fmt_time(chunk[-1][2])
-        text = " ".join([w[0].upper() for w in chunk]).replace("{", "").replace("}", "")
-        styled = r"{\fscx85\fscy85\t(0,110,\fscx100\fscy100)\c&H0000FFFF&}" + text
-        lines.append(f"Dialogue: 0,{start_t},{end_t},Default,,0,0,0,,{styled}\n")
+    with open("work/subs.ass", "w", encoding="utf-8") as f:
+        f.write(head)
+        for i in range(0, len(words), 4):
+            group = words[i:i + 4]
+            text = " ".join(w[0] for w in group).upper().replace("{", "").replace("}", "")
+            f.write(f"Dialogue: 0,{ts(group[0][1])},{ts(group[-1][2])},D,{text}\n")
 
-    with open(output_ass, "w", encoding="utf-8") as f:
-        f.writelines(lines)
-    return output_ass
 
-# ==========================================
-# 7. MULTI-SOURCE HD VIDEO CLIPS (No Photos)
-# ==========================================
-def download_stock_clips(keywords, target_count=10):
-    clip_urls = []
-    if PEXELS_API_KEY:
-        headers = {"Authorization": PEXELS_API_KEY}
-        for kw in keywords:
-            if len(clip_urls) >= target_count:
-                break
-            try:
-                r = requests.get(
-                    clean_url("[https://api.pexels.com/videos/search](https://api.pexels.com/videos/search)"),
-                    headers=headers,
-                    params={"query": kw, "orientation": "landscape", "per_page": 3},
-                    timeout=30
-                )
-                for v in r.json().get("videos", []):
-                    files = sorted(v.get("video_files", []), key=lambda x: x.get("width", 0), reverse=True)
-                    hd = next((f for f in files if f.get("width", 0) <= 1920 and f.get("link")), None)
-                    if hd:
-                        clip_urls.append(hd["link"])
-            except Exception as e:
-                print(f"[Pexels skip] {kw}: {e}")
-
-    if PIXABAY_API_KEY and len(clip_urls) < target_count:
-        for kw in keywords:
-            if len(clip_urls) >= target_count:
-                break
-            try:
-                r = requests.get(
-                    clean_url("[https://pixabay.com/api/videos/](https://pixabay.com/api/videos/)"),
-                    params={"key": PIXABAY_API_KEY, "q": kw, "per_page": 3},
-                    timeout=30
-                )
-                for h in r.json().get("hits", []):
-                    link = h.get("videos", {}).get("medium", {}).get("url")
-                    if link:
-                        clip_urls.append(link)
-            except Exception as e:
-                print(f"[Pixabay skip] {kw}: {e}")
-
-    local_clips = []
-    os.makedirs("clips", exist_ok=True)
-    for idx, url in enumerate(clip_urls[:target_count]):
-        out = f"clips/clip_{idx:02d}.mp4"
+# ---------- 4. Stock footage ----------
+def find_clips(keyword, used):
+    for q in (keyword, NICHE, "technology"):
         try:
+            r = requests.get("https://pixabay.com/api/videos/", timeout=30,
+                             params={"key": PIXABAY_KEY, "q": q[:100], "per_page": 30})
+            if r.status_code != 200:
+                print(f"[WARN] Pixabay HTTP {r.status_code}: {r.text[:200]}")
+                time.sleep(5)
+                continue
+            hits = [h for h in r.json()["hits"] if h["id"] not in used]
+            if hits:
+                random.shuffle(hits)
+                return hits
+        except Exception as e:
+            print(f"[WARN] Pixabay: {type(e).__name__}")
+    return []
+
+
+def scene_video(idx, keyword, seconds, used):
+    parts, left = [], seconds
+    for hit in find_clips(keyword, used):
+        if left <= 0.05:
+            break
+        try:
+            v = hit["videos"]
+            url = v["large"]["url"] if 0 < v["large"]["width"] <= 1920 else v["medium"]["url"]
+            raw, out = "work/raw.mp4", f"work/p{idx}_{len(parts)}.mp4"
             with requests.get(url, stream=True, timeout=60) as resp:
                 resp.raise_for_status()
-                with open(out, "wb") as f:
-                    for chunk in resp.iter_content(chunk_size=1024 * 256):
+                with open(raw, "wb") as f:
+                    for chunk in resp.iter_content(1 << 18):
                         f.write(chunk)
-            local_clips.append(out)
+            run("-i", raw, "-t", f"{min(left, 7):.3f}", "-an", "-vf",
+                f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},format=yuv420p",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", out)
+            left -= duration(out)
+            parts.append(out)
+            used.add(hit["id"])
         except Exception as e:
-            print(f"[Download skip] {idx}: {e}")
-    return local_clips
+            print(f"[WARN] Clip skipped: {type(e).__name__}")
+    if not parts:
+        raise SystemExit(f"No footage for '{keyword}'. Check PIXABAY_API_KEY.")
+    i = 0
+    while left > 0.05:  # footage kam ho to repeat
+        clip = parts[i % len(parts)]
+        parts.append(clip)
+        left -= duration(clip)
+        i += 1
+    concat(parts, f"work/s{idx}.mp4", seconds)
 
-# ==========================================
-# 8. PRO FFMPEG RENDER (Grade + Progress + Badge + Music + ASS)
-# ==========================================
-def render_documentary(clips, audio_path, ass_path, badge_text="DEEP DIVE", output_path="final_video.mp4"):
-    duration = get_media_duration(audio_path)
-    if not clips:
-        raise RuntimeError("No HD clips downloaded! Check PEXELS_API_KEY or PIXABAY_API_KEY.")
 
-    norm_clips = []
-    for i, c in enumerate(clips):
-        nc = f"clips/norm_{i:02d}.mp4"
-        cmd = [
-            "ffmpeg", "-y", "-i", c,
-            "-t", "10",
-            "-vf", "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,fps=30,format=yuv420p",
-            "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", nc
-        ]
-        if subprocess.run(cmd).returncode == 0:
-            norm_clips.append(nc)
+def concat(files, out, seconds=None):
+    with open("work/list.txt", "w") as f:
+        f.writelines(f"file '{os.path.abspath(p)}'\n" for p in files)
+    limit = ["-t", f"{seconds:.3f}"] if seconds else []
+    run("-f", "concat", "-safe", "0", "-i", "work/list.txt", *limit, "-c", "copy", out)
 
-    concat_file = "concat.txt"
-    with open(concat_file, "w") as f:
-        for _ in range(max(1, int(duration // (len(norm_clips) * 6)) + 2)):
-            for nc in norm_clips:
-                f.write(f"file '{os.path.abspath(nc)}'\n")
 
-    joined = "joined_raw.mp4"
-    subprocess.run([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", concat_file,
-        "-t", str(duration), "-c", "copy", joined
-    ], check=True)
+# ---------- 5. Render ----------
+def render(scenes):
+    words, used, videos, audios, offset = [], set(), [], [], 0.0
+    for i, s in enumerate(scenes):
+        print(f"   scene {i + 1}/{len(scenes)}", flush=True)
+        timing = voice(s["narration"], i)
+        length = duration(f"work/v{i}.wav")
+        words += [(w, a + offset, b + offset) for w, a, b in timing]
+        scene_video(i, s["keyword"], length, used)
+        videos.append(f"work/s{i}.mp4")
+        audios.append(f"work/v{i}.wav")
+        offset += length
+    concat(videos, "work/video.mp4")
+    concat(audios, "work/audio.wav")
+    subtitles(words)
 
-    safe_badge = badge_text.upper().replace("'", "")[:18]
-    vf_chain = (
-        "eq=contrast=1.08:saturation=1.15:brightness=-0.03,vignette=PI/5,"
-        f"drawbox=x=0:y=ih-10:w=iw*(t/{duration}):h=10:color=yellow@0.9:t=fill,"
-        "drawbox=x=40:y=40:w=300:h=56:color=black@0.65:t=fill,"
-        f"drawtext=text='{safe_badge}':fontcolor=yellow:fontsize=28:x=62:y=56,"
-        f"ass={ass_path}"
-    )
+    music = []
+    if os.path.isdir("assets/music"):
+        music = [f"assets/music/{m}" for m in os.listdir("assets/music") if m.endswith(".mp3")]
+    inputs = ["-i", "work/video.mp4", "-i", "work/audio.wav"]
+    graph = "[0:v]eq=contrast=1.06:saturation=1.1,vignette=PI/5,ass=work/subs.ass[v]"
+    audio = "1:a"
+    if music:
+        inputs += ["-stream_loop", "-1", "-i", random.choice(music)]
+        graph += ";[2:a]volume=0.08[m];[1:a][m]amix=inputs=2:duration=first:normalize=0[a]"
+        audio = "[a]"
+    run(*inputs, "-filter_complex", graph, "-map", "[v]", "-map", audio,
+        "-t", f"{offset:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "final.mp4")
 
-    music_files = []
-    if os.path.isdir(MUSIC_DIR):
-        music_files = [os.path.join(MUSIC_DIR, f) for f in os.listdir(MUSIC_DIR) if f.endswith(".mp3")]
 
-    if music_files:
-        bg_music = random.choice(music_files)
-        cmd = [
-            "ffmpeg", "-y",
-            "-i", joined,
-            "-i", audio_path,
-            "-stream_loop", "-1", "-i", bg_music,
-            "-filter_complex",
-            f"[0:v]{vf_chain}[v];[2:a]volume=0.12[bgm];[1:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[a]",
-            "-map", "[v]", "-map", "[a]",
-            "-t", str(duration),
-            "-c:v", "libx264", "-preset", "fast", "-crf", "22",
-            "-c:a", "aac", "-b:a", "192k",
-            output_path
-        ]
-    else:
-        cmd = [
-            "ffmpeg", "-y",
-            "-i", joined,
-            "-i", audio_path,
-            "-vf", vf_chain,
-            "-map", "0:v:0", "-map", "1:a:0",
-            "-t", str(duration),
-            "-c:v", "libx264", "-preset", "fast", "-crf", "22",
-            "-c:a", "aac", "-b:a", "192k",
-            output_path
-        ]
-
-    subprocess.run(cmd, check=True)
-    return output_path
-
-# ==========================================
-# 9. AUTO HIGH-CTR THUMBNAIL (Pollinations + Pillow)
-# ==========================================
-def generate_thumbnail(title_text, image_prompt, output_path="thumbnail.jpg"):
-    encoded = urllib.parse.quote(f"{image_prompt}, dramatic cinematic lighting, 4k, ultra detailed, no text")
-    url = clean_url(f"[https://image.pollinations.ai/prompt/](https://image.pollinations.ai/prompt/){encoded}?width=1280&height=720&nologo=true")
-    resp = requests.get(url, timeout=60)
-    resp.raise_for_status()
-    bg_path = "raw_thumb.jpg"
-    with open(bg_path, "wb") as f:
-        f.write(resp.content)
-
-    img = Image.open(bg_path).convert("RGBA").resize((1280, 720))
-    img = ImageEnhance.Contrast(img).enhance(1.25)
-
-    overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    draw_ov = ImageDraw.Draw(overlay)
-    for x in range(860):
-        alpha = int(210 * (1 - x / 860))
-        draw_ov.line([(x, 0), (x, 720)], fill=(0, 0, 0, alpha))
-    img = Image.alpha_composite(img, overlay).convert("RGB")
-
-    draw = ImageDraw.Draw(img)
+# ---------- 6. Thumbnail ----------
+def thumbnail(text, prompt):
     try:
-        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 82)
-    except Exception:
-        font = ImageFont.load_default()
+        url = ("https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt[:300])
+               + "?width=1280&height=720&nologo=true")
+        r = requests.get(url, timeout=120)
+        r.raise_for_status()
+        with open("work/bg.jpg", "wb") as f:
+            f.write(r.content)
+        Image.open("work/bg.jpg").verify()
+    except Exception as e:
+        print(f"[WARN] AI image failed, using video frame: {type(e).__name__}")
+        run("-ss", "3", "-i", "work/video.mp4", "-frames:v", "1", "work/bg.jpg")
+    img = Image.open("work/bg.jpg").convert("RGB").resize((1280, 720))
+    img = ImageEnhance.Brightness(ImageEnhance.Contrast(img).enhance(1.2)).enhance(0.8)
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype(FONT, 110)
+    for n, line in enumerate(textwrap.wrap(text.upper(), 14)[:3]):
+        draw.text((60, 190 + n * 130), line, font=font, stroke_width=8, stroke_fill="black",
+                  fill=(255, 220, 0) if n == 0 else "white")
+    img.save("thumbnail.jpg", quality=90)
 
-    wrapped = textwrap.wrap(title_text.upper(), width=14)[:3]
-    y = 180
-    for idx, line in enumerate(wrapped):
-        color = (255, 220, 0) if idx == 0 else (255, 255, 255)
-        for dx, dy in [(-4, -4), (4, -4), (-4, 4), (4, 4), (0, 4), (0, -4), (4, 0), (-4, 0)]:
-            draw.text((60 + dx, y + dy), line, font=font, fill=(0, 0, 0))
-        draw.text((60, y), line, font=font, fill=color)
-        y += 102
 
-    draw.rectangle([0, 0, 1279, 719], outline=(255, 220, 0), width=12)
-    img.save(output_path, "JPEG", quality=92)
-    return output_path
-
-# ==========================================
-# 10. YOUTUBE UPLOAD (SEO + Hashtags + Tags + Thumbnail)
-# ==========================================
-def upload_to_youtube(youtube, video_path, thumb_path, title, description_body, tags_list, hashtags_list):
-    hashtags_str = " ".join([h if h.startswith("#") else f"#{h}" for h in hashtags_list[:15]])
-    full_description = f"{description_body.strip()}\n\n{'-' * 30}\n{hashtags_str}"
-
-    clean_tags, total_len = [], 0
-    for t in tags_list:
-        t = t.strip()
-        if t and total_len + len(t) + 1 <= 490:
-            clean_tags.append(t)
-            total_len += len(t) + 1
-
+# ---------- 7. Upload ----------
+def upload(pack):
+    creds = Credentials(None, refresh_token=ENV["YT_REFRESH_TOKEN"],
+                        token_uri="https://oauth2.googleapis.com/token",
+                        client_id=ENV["YT_CLIENT_ID"], client_secret=ENV["YT_CLIENT_SECRET"])
+    yt = build("youtube", "v3", credentials=creds)
+    tags, size = [], 0
+    for t in pack["tags"]:
+        t = t.replace("<", "").replace(">", "").strip()
+        if t and size + len(t) + 3 <= 450:
+            tags.append(t)
+            size += len(t) + 3
+    tail = " ".join("#" + h.lstrip("#").replace(" ", "") for h in pack["hashtags"][:5])
+    clean = lambda s: s.replace("<", "").replace(">", "")
     body = {
-        "snippet": {
-            "title": title[:100],
-            "description": full_description[:4950],
-            "tags": clean_tags,
-            "categoryId": "27"
-        },
-        "status": {
-            "privacyStatus": "public",
-            "selfDeclaredMadeForKids": False
-        }
+        "snippet": {"title": clean(pack["title"])[:100], "tags": tags, "categoryId": "28",
+                    "description": clean(f"{pack['description']}\n\n{tail}")[:4900]},
+        "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
+                   "containsSyntheticMedia": True},
     }
+    media = MediaFileUpload("final.mp4", mimetype="video/mp4", chunksize=8 << 20, resumable=True)
+    request = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+    response = None
+    while response is None:
+        _, response = request.next_chunk(num_retries=5)
+    print(f"[OK] Uploaded: https://youtu.be/{response['id']}")
+    with open(HISTORY, "w", encoding="utf-8") as f:
+        json.dump(history() + [pack["topic"]], f, indent=2)
+    try:
+        yt.thumbnails().set(videoId=response["id"], media_body=MediaFileUpload("thumbnail.jpg")).execute()
+    except Exception as e:
+        print(f"[WARN] Thumbnail failed (channel phone verify karein): {e}")
 
-    media = MediaFileUpload(video_path, chunksize=-1, resumable=True, mimetype="video/mp4")
-    response = youtube.videos().insert(part="snippet,status", body=body, media_body=media).execute()
-    video_id = response["id"]
-    print(f"[OK] Video uploaded: [https://youtu.be/](https://youtu.be/){video_id}")
 
-    if thumb_path and os.path.exists(thumb_path):
-        try:
-            youtube.thumbnails().set(
-                videoId=video_id,
-                media_body=MediaFileUpload(thumb_path, mimetype="image/jpeg")
-            ).execute()
-            print("[OK] Thumbnail set successfully!")
-        except Exception as e:
-            print(f"[WARNING] Thumbnail upload failed (Check channel phone verification): {e}")
-
-    return video_id
-
-# ==========================================
-# MAIN PIPELINE
-# ==========================================
 def main():
-    print("1) Generating documentary topic & SEO pack...")
-    pack = generate_documentary_pack()
+    os.makedirs("work", exist_ok=True)
+    print("1) Script + SEO", flush=True)
+    pack = gemini_pack()
+    print("2) Voice, footage, render", flush=True)
+    render(pack["scenes"])
+    print("3) Thumbnail", flush=True)
+    thumbnail(pack["thumb_text"], pack["thumb_prompt"])
+    print("4) Upload", flush=True)
+    upload(pack)
 
-    print("2) Generating voiceover & word timings...")
-    audio_path, word_timings = asyncio.run(build_voiceover_and_timings(pack["script"], "voice.mp3"))
-
-    print("3) Building animated ASS subtitles...")
-    ass_path = create_ass_subtitles(word_timings, "subtitles.ass")
-
-    print("4) Downloading HD stock video clips...")
-    clips = download_stock_clips(pack["keywords"], target_count=10)
-
-    print("5) Rendering documentary with pro effects...")
-    final_video = render_documentary(clips, audio_path, ass_path, badge_text=pack.get("badge", "DEEP DIVE"))
-
-    print("6) Generating high-CTR thumbnail...")
-    thumb_path = generate_thumbnail(pack["title"], pack["thumbnail_prompt"], "thumbnail.jpg")
-
-    print("7) Uploading video + SEO + tags + thumbnail to YouTube...")
-    youtube = get_youtube_service()
-    upload_to_youtube(
-        youtube, final_video, thumb_path,
-        pack["title"], pack["description"], pack["tags"], pack["hashtags"]
-    )
-
-    save_used_topic(pack["topic"])
-    print("[DONE] AutoPulse documentary pipeline completed!")
 
 if __name__ == "__main__":
     main()
