@@ -279,8 +279,9 @@ def upload(pack):
     while response is None:
         _, response = request.next_chunk(num_retries=5)
     print(f"[OK] Uploaded: https://youtu.be/{response['id']}")
+    topics = history() + [pack["topic"]]  # file kholne se PEHLE parhein
     with open(HISTORY, "w", encoding="utf-8") as f:
-        json.dump(history() + [pack["topic"]], f, indent=2)
+        json.dump(topics, f, indent=2)
     try:
         yt.thumbnails().set(videoId=response["id"], media_body=MediaFileUpload("thumbnail.jpg")).execute()
     except Exception as e:
