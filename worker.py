@@ -1,6 +1,6 @@
 import asyncio, datetime as dt, json, os, random, subprocess, textwrap, time, urllib.parse
 import requests, edge_tts
-from PIL import Image, ImageDraw, ImageFont, ImageEnhance
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageEnhance, ImageOps
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
@@ -42,10 +42,24 @@ def trending_titles():
         res = yt.search().list(part="snippet", q=NICHE, type="video", order="viewCount",
                                publishedAfter=since.strftime("%Y-%m-%dT%H:%M:%SZ"),
                                relevanceLanguage="en", maxResults=15).execute()
-        return [i["snippet"]["title"] for i in res["items"]]
+        ids = ",".join(i["id"]["videoId"] for i in res["items"])
+        top = yt.videos().list(part="snippet", id=ids).execute()["items"]
+        return [{"title": v["snippet"]["title"], "tags": v["snippet"].get("tags", [])[:8]} for v in top]
     except Exception as e:
         print(f"[WARN] Trend search failed: {type(e).__name__}")
         return []
+
+
+def search_suggestions():
+    found = []
+    for seed in (NICHE, "mystery of", "unsolved", "what happened to"):
+        try:
+            r = requests.get("https://suggestqueries.google.com/complete/search", timeout=15,
+                             params={"client": "firefox", "ds": "yt", "hl": "en", "q": seed})
+            found += r.json()[1][:8]
+        except Exception as e:
+            print(f"[WARN] Suggestions: {type(e).__name__}")
+    return found
 
 
 # ---------- Self-learning: apni videos ki performance ----------
@@ -63,7 +77,7 @@ def performance():
         for v in videos:
             born = dt.datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z", "+00:00"))
             age = (now - born).total_seconds() / 86400
-            if age >= 2:  # nayi video ko views jama karne ka waqt dein
+            if age >= 2 and "#Shorts" not in v["snippet"]["title"]:  # nayi video ko views jama karne ka waqt dein
                 rows.append((round(int(v["statistics"].get("viewCount", 0)) / age, 1), v["snippet"]["title"]))
         rows.sort(reverse=True)
         if len(rows) < 6:
@@ -82,7 +96,8 @@ def performance():
 def gemini_pack():
     prompt = f"""You write original English YouTube documentaries.
 Niche: {NICHE}
-Trending titles this week (inspiration only, never copy): {trending_titles()}
+Top videos this week with their tags (inspiration only, never copy): {trending_titles()}
+What people type into YouTube search: {search_suggestions()}
 Already covered, do not repeat: {history()[-50:]}
 {performance()}
 Write an 8-10 minute documentary with a fresh angle, a strong hook and real insight.
@@ -91,14 +106,27 @@ Retention rules: open on the most surprising true moment, with no greeting or ch
 Raise a question in the first 15 seconds and answer it near the end. Re-hook the viewer every 3-4 scenes.
 End with a specific question for the comments and a short invitation to subscribe.
 The title must create curiosity and stay truthful.
+SEO rules: pick a specific well-known subject people already search for. Choose one primary search phrase,
+put it at the start of the title (max 60 chars), in the first sentence of the description and as the first tag.
+Mix exact, related and long-tail tags. Say the primary phrase aloud in the first scene.
+Thumbnail rules: thumb_text is 2-4 punchy words that add to the title instead of repeating it.
+thumb_prompt shows ONE large clear subject on the right side, dramatic light, dark empty left side.
+thumb_keyword is a 1-2 word photo search for that subject.
+Footage rules: stock sites have no footage of real events, so every "keyword" is 3 comma-separated searches
+for concrete filmable things that match that narration, most specific first
+(example: "vintage airplane cockpit, stormy ocean, radar screen"). No names, no abstract words.
 Return JSON with keys:
-topic, title (max 90 chars), thumb_text (2-4 words), thumb_prompt (cinematic, no text),
+topic, title (max 90 chars), thumb_text (2-4 words), thumb_keyword, thumb_prompt (cinematic, no text),
 description (150-250 words), tags (15 strings), hashtags (5 strings),
-scenes: 18-24 objects {{"narration": "60-80 spoken words", "keyword": "2-3 word stock footage search", "heading": "2-5 word chapter name"}}"""
+short_title (max 70 chars), short_keyword (three comma-separated stock footage searches),
+short_script: 80-100 spoken words for a vertical Short about the most gripping moment of this story;
+start mid-action, stay truthful, end by saying the full story is on the channel
+scenes: 18-24 objects {{"narration": "60-80 spoken words", "keyword": "three comma-separated stock footage searches", "heading": "2-5 word chapter name"}}"""
     text, obj = {"type": "STRING"}, lambda props: {"type": "OBJECT", "properties": props, "required": list(props)}
     texts = {"type": "ARRAY", "items": text}
-    schema = obj({"topic": text, "title": text, "thumb_text": text, "thumb_prompt": text,
-                  "description": text, "tags": texts, "hashtags": texts,
+    schema = obj({"topic": text, "title": text, "thumb_text": text, "thumb_prompt": text, "thumb_keyword": text,
+                  "description": text, "short_title": text, "short_keyword": text,
+                  "short_script": text, "tags": texts, "hashtags": texts,
                   "scenes": {"type": "ARRAY", "items": obj({"narration": text, "keyword": text, "heading": text})}})
     models = gemini_models()
     for round_no in range(6):
@@ -191,7 +219,7 @@ PlayResY: {H}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
-Style: D,DejaVu Sans,64,&H00FFFFFF,&H00000000,&H80000000,-1,1,4,2,2,80,80,100
+Style: D,DejaVu Sans,{80 if H > W else 64},&H00FFFFFF,&H00000000,&H80000000,-1,1,4,2,2,80,80,{520 if H > W else 100}
 
 [Events]
 Format: Layer, Start, End, Style, Text
@@ -206,21 +234,28 @@ Format: Layer, Start, End, Style, Text
 
 # ---------- 4. Stock footage ----------
 def find_clips(keyword, used):
-    for q in (keyword, NICHE, "technology"):
+    ranked = []
+    queries = [q.strip() for q in keyword.split(",") if q.strip()] + ["dark mystery"]
+    for order, q in enumerate(queries):
+        if len(ranked) >= 8:
+            break
         try:
             r = requests.get("https://pixabay.com/api/videos/", timeout=30,
-                             params={"key": PIXABAY_KEY, "q": q[:100], "per_page": 30})
+                             params={"key": PIXABAY_KEY, "q": q[:100], "per_page": 30, "safesearch": "true"})
             if r.status_code != 200:
                 print(f"[WARN] Pixabay HTTP {r.status_code}: {r.text[:200]}")
                 time.sleep(5)
                 continue
-            hits = [h for h in r.json()["hits"] if h["id"] not in used]
-            if hits:
-                random.shuffle(hits)
-                return hits
+            words = set(q.lower().split())
+            for pos, h in enumerate(r.json()["hits"]):
+                if h["id"] in used or any(h["id"] == x[1]["id"] for x in ranked):
+                    continue
+                match = sum(w in h.get("tags", "").lower() for w in words) / len(words)
+                ranked.append(((order, -match, pos), h))
         except Exception as e:
             print(f"[WARN] Pixabay: {type(e).__name__}")
-    return []
+    ranked.sort(key=lambda x: x[0])
+    return [h for _, h in ranked]
 
 
 def scene_video(idx, keyword, seconds, used):
@@ -237,7 +272,7 @@ def scene_video(idx, keyword, seconds, used):
                 with open(raw, "wb") as f:
                     for chunk in resp.iter_content(1 << 18):
                         f.write(chunk)
-            run("-i", raw, "-t", f"{min(left, 7):.3f}", "-an", "-vf",
+            run("-i", raw, "-t", f"{min(left, 5):.3f}", "-an", "-vf",
                 f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},format=yuv420p",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", out)
             left -= duration(out)
@@ -295,27 +330,83 @@ def render(scenes):
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "final.mp4")
 
 
-# ---------- 6. Thumbnail ----------
-def thumbnail(text, prompt):
+# ---------- Shorts (vertical) ----------
+def make_short(pack):
+    global W, H
+    long_size, (W, H) = (W, H), (1080, 1920)
     try:
-        url = ("https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt[:300])
-               + "?width=1280&height=720&nologo=true")
+        words = voice(pack["short_script"], "short")
+        length = duration("work/vshort.wav")
+        scene_video("short", pack["short_keyword"], length, set())
+        subtitles(words)
+        run("-i", "work/sshort.mp4", "-i", "work/vshort.wav", "-vf", "ass=work/subs.ass",
+            "-map", "0:v", "-map", "1:a", "-t", f"{length:.3f}", "-c:v", "libx264",
+            "-preset", "veryfast", "-crf", "22", "-c:a", "aac", "-b:a", "192k", "short.mp4")
+    finally:
+        W, H = long_size
+
+
+def upload_short(yt, pack, long_id):
+    title = pack["short_title"].replace("<", "").replace(">", "")[:90] + " #Shorts"
+    body = {
+        "snippet": {"title": title, "categoryId": "28",
+                    "description": f"Full documentary: https://youtu.be/{long_id}\n\n#Shorts #mystery"},
+        "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
+                   "containsSyntheticMedia": True},
+    }
+    media = MediaFileUpload("short.mp4", mimetype="video/mp4", resumable=True)
+    res = yt.videos().insert(part="snippet,status", body=body, media_body=media).execute(num_retries=5)
+    print(f"[OK] Short uploaded: https://youtu.be/{res['id']}")
+
+
+# ---------- 6. Thumbnail ----------
+def thumbnail_background(prompt, keyword):
+    def save(url):
         r = requests.get(url, timeout=120)
         r.raise_for_status()
         with open("work/bg.jpg", "wb") as f:
             f.write(r.content)
         Image.open("work/bg.jpg").verify()
+
+    try:  # 1) AI image
+        save("https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt[:300])
+             + "?width=1280&height=720&nologo=true")
+        return print("   thumbnail: AI image")
     except Exception as e:
-        print(f"[WARN] AI image failed, using video frame: {type(e).__name__}")
-        run("-ss", "3", "-i", "work/video.mp4", "-frames:v", "1", "work/bg.jpg")
-    img = Image.open("work/bg.jpg").convert("RGB").resize((1280, 720))
-    img = ImageEnhance.Brightness(ImageEnhance.Contrast(img).enhance(1.2)).enhance(0.8)
+        print(f"[WARN] AI image failed: {type(e).__name__}")
+    try:  # 2) real photo
+        r = requests.get("https://pixabay.com/api/", timeout=30, params={
+            "key": PIXABAY_KEY, "q": keyword[:100], "image_type": "photo",
+            "orientation": "horizontal", "safesearch": "true"})
+        save(r.json()["hits"][0]["largeImageURL"])
+        return print("   thumbnail: Pixabay photo")
+    except Exception as e:
+        print(f"[WARN] Photo failed: {type(e).__name__}")
+    run("-ss", "3", "-i", "work/video.mp4", "-frames:v", "1", "work/bg.jpg")
+
+
+def thumbnail(text, prompt, keyword="mystery"):
+    thumbnail_background(prompt, keyword)
+    img = ImageOps.fit(Image.open("work/bg.jpg").convert("RGB"), (1280, 720))
+    img = ImageEnhance.Color(ImageEnhance.Contrast(img).enhance(1.25)).enhance(1.3)
+    img = ImageEnhance.Sharpness(img).enhance(1.6)
+    shade = Image.linear_gradient("L").rotate(-90).resize((900, 720))  # left dark, right clear
+    img.paste((0, 0, 0), (0, 0), ImageChops.multiply(shade, Image.new("L", shade.size, 235)))
     draw = ImageDraw.Draw(img)
-    font = ImageFont.truetype(FONT, 110)
-    for n, line in enumerate(textwrap.wrap(text.upper(), 14)[:3]):
-        draw.text((60, 190 + n * 130), line, font=font, stroke_width=8, stroke_fill="black",
-                  fill=(255, 220, 0) if n == 0 else "white")
-    img.save("thumbnail.jpg", quality=90)
+    lines = textwrap.wrap(text.upper(), 10)[:3] or ["MYSTERY"]
+    size = 170
+    while size > 60 and max(draw.textlength(x, ImageFont.truetype(FONT, size)) for x in lines) > 700:
+        size -= 6
+    font = ImageFont.truetype(FONT, size)
+    step = int(size * 1.18)
+    y = (720 - step * len(lines)) // 2
+    for n, line in enumerate(lines):
+        if n == len(lines) - 1:  # aakhri line red box mein
+            draw.rectangle((40, y + 4, 80 + draw.textlength(line, font), y + step - 2), fill=(200, 10, 10))
+        draw.text((60, y), line, font=font, stroke_width=7, stroke_fill="black",
+                  fill=(255, 225, 0) if n == 0 else "white")
+        y += step
+    img.save("thumbnail.jpg", quality=92)
 
 
 # ---------- 7. Upload ----------
@@ -354,6 +445,7 @@ def upload(pack):
         yt.thumbnails().set(videoId=response["id"], media_body=MediaFileUpload("thumbnail.jpg")).execute()
     except Exception as e:
         print(f"[WARN] Thumbnail failed (channel phone verify karein): {e}")
+    return yt, response["id"]
 
 
 def main():
@@ -363,9 +455,15 @@ def main():
     print("2) Voice, footage, render", flush=True)
     render(pack["scenes"])
     print("3) Thumbnail", flush=True)
-    thumbnail(pack["thumb_text"], pack["thumb_prompt"])
+    thumbnail(pack["thumb_text"], pack["thumb_prompt"], pack.get("thumb_keyword", "mystery"))
     print("4) Upload", flush=True)
-    upload(pack)
+    yt, video_id = upload(pack)
+    print("5) Short", flush=True)
+    try:  # Short fail ho to bhi lambi video wala run kamyab rahe
+        make_short(pack)
+        upload_short(yt, pack, video_id)
+    except (Exception, SystemExit) as e:
+        print(f"[WARN] Short failed: {type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":
