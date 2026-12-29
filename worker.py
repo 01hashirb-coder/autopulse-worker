@@ -48,44 +48,108 @@ def trending_titles():
         return []
 
 
+# ---------- Self-learning: apni videos ki performance ----------
+def performance():
+    try:
+        yt = build("youtube", "v3", developerKey=ENV["YOUTUBE_API_KEY"])
+        seed = yt.videos().list(part="snippet", id=ENV.get("SEED_VIDEO", "RZbtEqOhJHE")).execute()
+        channel = seed["items"][0]["snippet"]["channelId"]
+        info = yt.channels().list(part="contentDetails", id=channel).execute()
+        playlist = info["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
+        items = yt.playlistItems().list(part="contentDetails", playlistId=playlist, maxResults=50).execute()
+        ids = ",".join(i["contentDetails"]["videoId"] for i in items["items"])
+        videos = yt.videos().list(part="snippet,statistics", id=ids).execute()["items"]
+        now, rows = dt.datetime.now(dt.timezone.utc), []
+        for v in videos:
+            born = dt.datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z", "+00:00"))
+            age = (now - born).total_seconds() / 86400
+            if age >= 2:  # nayi video ko views jama karne ka waqt dein
+                rows.append((round(int(v["statistics"].get("viewCount", 0)) / age, 1), v["snippet"]["title"]))
+        rows.sort(reverse=True)
+        if len(rows) < 6:
+            print(f"   learning: abhi data kam hai ({len(rows)} videos)")
+            return ""
+        print(f"   learning from {len(rows)} videos, best: {rows[0][1]}")
+        return (f"Our channel results as (views per day, title). Best: {rows[:5]}. Worst: {rows[-5:]}. "
+                "Work out what the best ones share (subject, angle, title style) and build on it with a new topic. "
+                "Avoid the patterns of the worst ones.")
+    except Exception as e:
+        print(f"[WARN] Learning skipped: {type(e).__name__}")
+        return ""
+
+
 # ---------- 2. Script + SEO ----------
 def gemini_pack():
     prompt = f"""You write original English YouTube documentaries.
 Niche: {NICHE}
 Trending titles this week (inspiration only, never copy): {trending_titles()}
 Already covered, do not repeat: {history()[-50:]}
+{performance()}
 Write an 8-10 minute documentary with a fresh angle, a strong hook and real insight.
 Do not invent statistics, quotes or events.
+Retention rules: open on the most surprising true moment, with no greeting or channel intro.
+Raise a question in the first 15 seconds and answer it near the end. Re-hook the viewer every 3-4 scenes.
+End with a specific question for the comments and a short invitation to subscribe.
+The title must create curiosity and stay truthful.
 Return JSON with keys:
 topic, title (max 90 chars), thumb_text (2-4 words), thumb_prompt (cinematic, no text),
 description (150-250 words), tags (15 strings), hashtags (5 strings),
-scenes: 18-24 objects {{"narration": "60-80 spoken words", "keyword": "2-3 word stock footage search"}}"""
-    models = [ENV.get("GEMINI_MODEL"), "gemini-flash-latest", "gemini-flash-lite-latest"]
-    for model in filter(None, models):
-        for attempt in range(3):
+scenes: 18-24 objects {{"narration": "60-80 spoken words", "keyword": "2-3 word stock footage search", "heading": "2-5 word chapter name"}}"""
+    text, obj = {"type": "STRING"}, lambda props: {"type": "OBJECT", "properties": props, "required": list(props)}
+    texts = {"type": "ARRAY", "items": text}
+    schema = obj({"topic": text, "title": text, "thumb_text": text, "thumb_prompt": text,
+                  "description": text, "tags": texts, "hashtags": texts,
+                  "scenes": {"type": "ARRAY", "items": obj({"narration": text, "keyword": text, "heading": text})}})
+    models = gemini_models()
+    for round_no in range(6):
+        for model in list(models):
             try:
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                     headers={"x-goog-api-key": GEMINI_KEY},
                     json={"contents": [{"parts": [{"text": prompt}]}],
-                          "generationConfig": {"responseMimeType": "application/json"}},
+                          "generationConfig": {"responseMimeType": "application/json",
+                                               "responseSchema": schema}},
                     timeout=240)
                 if r.status_code != 200:
-                    print(f"[WARN] {model}: HTTP {r.status_code} {r.text[:300]}")
+                    print(f"[WARN] {model}: HTTP {r.status_code}", flush=True)
                     if r.status_code in (400, 401, 403, 404):
-                        break
-                    time.sleep(30 * (attempt + 1))
+                        print(r.text[:300])
+                        models.remove(model)
                     continue
                 pack = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-                words = sum(len(s["narration"].split()) for s in pack["scenes"])
-                if words < 900:
-                    print(f"[WARN] Script too short ({words} words), retrying")
+                if isinstance(pack, list):
+                    pack = pack[0]
+                words = sum(len(x["narration"].split()) for x in pack["scenes"])
+                if words < 800:
+                    print(f"[WARN] {model}: script too short ({words} words)")
                     continue
+                print(f"   script by {model}, {words} words")
                 return pack
             except Exception as e:
                 print(f"[WARN] {model}: {type(e).__name__}: {e}")
-                time.sleep(20)
+        if not models:
+            break
+        if round_no < 5:
+            wait = 60 * (round_no + 1)
+            print(f"   Gemini busy, {wait}s baad dobara...", flush=True)
+            time.sleep(wait)
     raise SystemExit("Gemini failed. Nothing uploaded.")
+
+
+def gemini_models():
+    names = [ENV.get("GEMINI_MODEL"), "gemini-flash-latest", "gemini-flash-lite-latest"]
+    try:  # is key par jo aur flash models available hain, woh backup
+        r = requests.get("https://generativelanguage.googleapis.com/v1beta/models",
+                         headers={"x-goog-api-key": GEMINI_KEY}, params={"pageSize": 200}, timeout=30)
+        skip = ("image", "tts", "live", "audio", "embedding", "preview", "latest", "omni")
+        extra = [m["name"].split("/")[-1] for m in r.json()["models"]
+                 if "generateContent" in m.get("supportedGenerationMethods", [])]
+        names += sorted((n for n in extra if "flash" in n and not any(w in n for w in skip)),
+                        reverse=True)[:4]
+    except Exception as e:
+        print(f"[WARN] Model list failed: {type(e).__name__}")
+    return list(dict.fromkeys(n for n in names if n))
 
 
 # ---------- 3. Voice + subtitles ----------
@@ -204,6 +268,7 @@ def render(scenes):
     words, used, videos, audios, offset = [], set(), [], [], 0.0
     for i, s in enumerate(scenes):
         print(f"   scene {i + 1}/{len(scenes)}", flush=True)
+        s["start"] = offset
         timing = voice(s["narration"], i)
         length = duration(f"work/v{i}.wav")
         words += [(w, a + offset, b + offset) for w, a, b in timing]
@@ -267,9 +332,12 @@ def upload(pack):
             size += len(t) + 3
     tail = " ".join("#" + h.lstrip("#").replace(" ", "") for h in pack["hashtags"][:5])
     clean = lambda s: s.replace("<", "").replace(">", "")
+    chapters = "\n".join(
+        f"{int(x['start']) // 60}:{int(x['start']) % 60:02d} {x.get('heading', 'Next')}"
+        for x in pack.get("scenes", [])[::4])
     body = {
         "snippet": {"title": clean(pack["title"])[:100], "tags": tags, "categoryId": "28",
-                    "description": clean(f"{pack['description']}\n\n{tail}")[:4900]},
+                    "description": clean(f"{pack['description']}\n\n{chapters}\n\n{tail}")[:4900]},
         "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
                    "containsSyntheticMedia": True},
     }
