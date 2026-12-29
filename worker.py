@@ -398,7 +398,7 @@ def upload_to_youtube(youtube, video_path, thumb_path, title, description_body, 
                 videoId=video_id,
                 media_body=MediaFileUpload(thumb_path, mimetype="image/jpeg")
             ).execute()
-            print(f"[OK] Thumbnail set successfully!")
+            print("[OK] Thumbnail set successfully!")
         except Exception as e:
             print(f"[WARNING] Thumbnail upload failed (Check channel phone verification): {e}")
 
