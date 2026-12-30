@@ -3,6 +3,7 @@ import datetime as dt, json, os, random, re
 from googleapiclient.discovery import build
 
 BRAIN = "brain.json"
+CHANNEL = "@caseunclosed07"  # yahan apna YouTube handle likhein, maslan "@MyChannel"
 STYLES = {
     "title": ["a direct question", "'The ... That Nobody Can Explain' form", "subject name, colon, shocking detail",
               "a specific number or date plus the mystery"],
@@ -42,11 +43,29 @@ def details(yt, ids):
     return yt.videos().list(part="snippet,statistics", id=",".join(ids)).execute()["items"] if ids else []
 
 
+def find_channel(yt):
+    """CHANNEL se, warna kisi bhi apni public video se."""
+    if CHANNEL:
+        key = "id" if CHANNEL.startswith("UC") else "forHandle"
+        items = yt.channels().list(part="contentDetails", **{key: CHANNEL}).execute().get("items")
+        if items:
+            return items[0]
+        print(f"[WARN] Channel nahi mila: {CHANNEL}")
+    known = [os.environ.get("SEED_VIDEO", "RZbtEqOhJHE")] + list(load()["videos"])[-40:]
+    for video in details(yt, known):
+        items = yt.channels().list(part="contentDetails", id=video["snippet"]["channelId"]).execute().get("items")
+        if items:
+            return items[0]
+    return None
+
+
 def channel_video_ids(yt):
     """Channel ki aakhri 50 public uploads (purani bhi)."""
-    seed = details(yt, [os.environ.get("SEED_VIDEO", "RZbtEqOhJHE")])
-    info = yt.channels().list(part="contentDetails", id=seed[0]["snippet"]["channelId"]).execute()
-    playlist = info["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    channel = find_channel(yt)
+    if not channel:
+        print("[WARN] brain.py mein CHANNEL = \"@aapkahandle\" likhein")
+        return []
+    playlist = channel["contentDetails"]["relatedPlaylists"]["uploads"]
     items = yt.playlistItems().list(part="contentDetails", playlistId=playlist, maxResults=50).execute()
     return [i["contentDetails"]["videoId"] for i in items["items"]]
 
