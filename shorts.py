@@ -4,7 +4,7 @@ import requests
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
-import worker
+import worker, fx
 
 STATE = "shorts.json"
 NICHE = os.environ.get("NICHE_QUERY", "unsolved mysteries")
@@ -74,6 +74,10 @@ def ask(prompt):
                 out = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
                 out = out[0] if isinstance(out, list) else out
                 words = sum(len(b["narration"].split()) for b in out["beats"])
+                spoken = " ".join([out["hook"]] + [b["narration"] for b in out["beats"]]).lower()
+                if any(x in spoken.replace("\u2019", "'") for x in fx.BANNED):
+                    print(f"[WARN] {model}: cliche phrase")
+                    continue
                 if (60 <= words <= 130 and all(b["keyword"] for b in out["beats"])
                         and all(out[k] for k in ("topic", "title", "description", "tags"))):
                     return out
@@ -137,12 +141,16 @@ Trending Shorts now (views per hour, title). Learn the appeal, never copy: {tren
 Our best: {[r['title'] for r in mature[:5]]}. Our weakest: {[r['title'] for r in mature[-5:]]}.
 Never repeat these topics: {used}
 Write a 30-45 second Short, 80-110 spoken words in total, about a true story. No invented facts.
-First sentence is the hook, no greeting. The last line should lead naturally back to the first.
-Return JSON: topic, title (max 60 chars), description (2-3 sentences), tags (10 strings),
-beats: 6-8 objects {{"narration": "one or two sentences", "keyword": "three comma-separated concrete stock footage searches"}}""")
+Hook: the first sentence is under 12 words and states a concrete, strange, true detail (a number,
+object, place or action). No greeting, no vague teasing.
+Write like a person telling a friend: short sentences, plain words. Each beat adds a new fact or turn.
+Never use these worn-out phrases: {", ".join(fx.BANNED)}.
+The last line should lead naturally back to the first.
+Return JSON: hook (3-5 words of on-screen text, not a copy of the title), topic, title (max 60 chars), description (2-3 sentences), tags (10 strings),
+beats: 6-8 objects {{"narration": "one or two sentences", "keyword": "three comma-separated concrete stock footage searches", "photo": "Wikimedia Commons search for a real photo, portrait or map of this exact case (short name only), or empty string"}}""")
 
 
-def render(beats):
+def render(beats, hook):
     worker.W, worker.H = 1080, 1920
     words, used, videos, audios, offset = [], set(), [], [], 0.0
     for i, beat in enumerate(beats):
@@ -150,18 +158,22 @@ def render(beats):
         timing = worker.voice(beat["narration"], idx)
         length = worker.duration(f"work/v{idx}.wav")
         words += [(w, a + offset, b + offset) for w, a, b in timing]
-        worker.scene_video(idx, beat["keyword"], length, used)
+        photo = fx.archive_photo(beat["photo"]) if beat.get("photo") else None
+        if photo:
+            fx.photo_scene(idx, photo, length, i % 2 == 0)
+        else:
+            worker.scene_video(idx, beat["keyword"], length, used)
         videos.append(f"work/s{idx}.mp4")
         audios.append(f"work/v{idx}.wav")
         offset += length
     worker.concat(videos, "work/video.mp4")
     worker.concat(audios, "work/audio.wav")
-    worker.subtitles(words)
+    fx.captions(words, hook)
     music = []
     if os.path.isdir("assets/music"):
         music = [f"assets/music/{m}" for m in os.listdir("assets/music") if m.endswith(".mp3")]
     inputs = ["-i", "work/video.mp4", "-i", "work/audio.wav"]
-    graph, audio = "[0:v]ass=work/subs.ass[v]", "1:a"
+    graph, audio = "[0:v]eq=contrast=1.08:saturation=1.12,vignette=PI/5,ass=work/subs.ass[v]", "1:a"
     if music:
         inputs += ["-stream_loop", "-1", "-i", random.choice(music)]
         graph += ";[2:a]volume=0.08[m];[1:a][m]amix=inputs=2:duration=first:normalize=0[a]"
@@ -192,7 +204,7 @@ def main():
     audit(public, data)
     save(data)
     pack = script(public, data)
-    render(pack["beats"])
+    render(pack["beats"], pack["hook"])
     video_id, title = upload(pack)
     data[video_id] = {"topic": pack["topic"], "title": title, "date": now().isoformat()}
     save(data)
