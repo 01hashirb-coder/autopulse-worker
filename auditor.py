@@ -1,5 +1,5 @@
-"""Har 2 ghante: channel ka audit, aur kamzor videos ka title / tags / thumbnail behtar karna."""
-import datetime as dt, json, os, time
+"""Har ghante: tamam long videos check, kami foran theek, kamzor video par ek waqt mein ek tajurba."""
+import datetime as dt, json, os, re, statistics, time
 import requests
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
@@ -7,11 +7,13 @@ from google.oauth2.credentials import Credentials
 import brain, worker
 
 LOG, REPORT = "audit.json", "audit_report.md"
-MIN_AGE_DAYS = 3      # is se pehle data hi nahi hota
-LOW_VIEWS = 50        # is se kam views = kamzor
+MIN_AGE_DAYS = 2      # is se pehle data kam hota hai
 WAIT_DAYS = 7         # tabdeeli ka asar dekhne ka waqt
-MAX_CHANGES = 2       # ek video par zindagi mein
-PER_RUN = 2
+MAX_CHANGES = 3       # ek video par zindagi mein
+PER_DAY = 3           # channel par roz zyada se zyada tajurbe
+FIXES_PER_RUN = 4     # quota bachane ke liye
+PLAYLIST = "Unsolved Mysteries - Full Documentaries"
+MARK = "Watch next:"
 SCOPE = "https://www.googleapis.com/auth/youtube"
 
 
@@ -34,6 +36,34 @@ def owner_client():
     scopes = info.get("scope", "").split()
     can_edit = SCOPE in scopes or SCOPE + ".force-ssl" in scopes
     return build("youtube", "v3", credentials=creds), can_edit
+
+
+def seconds(iso):
+    m = re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", iso or "")
+    d, h, mi, s = (int(x or 0) for x in m.groups()) if m else (0, 0, 0, 0)
+    return d * 86400 + h * 3600 + mi * 60 + s
+
+
+def long_videos(public):
+    """Channel ki SAARI public long videos (sirf aakhri 50 nahi)."""
+    channel = brain.find_channel(public)
+    if not channel:
+        return []
+    playlist = channel["contentDetails"]["relatedPlaylists"]["uploads"]
+    ids, page = [], None
+    while True:
+        res = public.playlistItems().list(part="contentDetails", playlistId=playlist,
+                                          maxResults=50, pageToken=page).execute()
+        ids += [i["contentDetails"]["videoId"] for i in res["items"]]
+        page = res.get("nextPageToken")
+        if not page:
+            break
+    videos = []
+    for i in range(0, len(ids), 50):
+        videos += public.videos().list(part="snippet,statistics,contentDetails,status",
+                                       id=",".join(ids[i:i + 50])).execute()["items"]
+    return [v for v in videos if seconds(v["contentDetails"].get("duration")) > 180
+            and v["status"]["privacyStatus"] == "public"]
 
 
 def competitors(public, subject):
@@ -65,93 +95,179 @@ def ask_gemini(prompt):
     return None
 
 
-def improve(yt, public, video, can_edit):
-    sn = video["snippet"]
-    plan = ask_gemini(f"""This YouTube documentary gets very few views. Repackage it truthfully.
+def package(public, sn, history):
+    return ask_gemini(f"""This YouTube documentary gets few views. Repackage it truthfully.
 Current title: {sn['title']}
 Description: {sn.get('description', '')[:800]}
 Tags: {sn.get('tags', [])}
+Earlier changes that did not work well enough, try a clearly different angle: {history}
 Videos ranking for this subject (title, views, tags): {competitors(public, sn['title'])}
 Suggestions people type: {worker.search_suggestions()}
 Return JSON: title (max 60 chars, search phrase first, curiosity, no false claims, not copied),
 tags (15 strings), intro (2 sentences that start the description), thumb_text (2-4 words),
 thumb_prompt (one clear subject on the right, no text), thumb_keyword (1-2 words).""")
+
+
+def clean(text):
+    return text.replace("<", "").replace(">", "")
+
+
+def tag_list(raw):
+    tags, size = [], 0
+    for t in raw:
+        t = clean(t).strip()
+        if t and size + len(t) + 3 <= 450:
+            tags.append(t)
+            size += len(t) + 3
+    return tags
+
+
+def update(yt, video, **changes):
+    sn = video["snippet"]
+    keep = ("title", "description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage")
+    body = {k: sn[k] for k in keep if sn.get(k)}
+    body.update(changes)
+    yt.videos().update(part="snippet", body={"id": video["id"], "snippet": body}).execute()
+    sn.update(changes)
+
+
+def fit_description(text, block):
+    return text[:4900 - len(block)].rstrip() + block
+
+
+def playlist_members(yt):
+    """Playlist dhoondo ya banao; (id, jo videos pehle se hain)."""
+    mine, page, pid = None, None, None
+    while not pid:
+        mine = yt.playlists().list(part="snippet", mine=True, maxResults=50, pageToken=page).execute()
+        pid = next((p["id"] for p in mine["items"] if p["snippet"]["title"] == PLAYLIST), None)
+        page = mine.get("nextPageToken")
+        if not page:
+            break
+    if not pid:
+        pid = yt.playlists().insert(part="snippet,status", body={
+            "snippet": {"title": PLAYLIST}, "status": {"privacyStatus": "public"}}).execute()["id"]
+    have, page = set(), None
+    while True:
+        res = yt.playlistItems().list(part="contentDetails", playlistId=pid, maxResults=50,
+                                      pageToken=page).execute()
+        have |= {i["contentDetails"]["videoId"] for i in res["items"]}
+        page = res.get("nextPageToken")
+        if not page:
+            return pid, have
+
+
+def hygiene(yt, public, videos):
+    """Saaf kami: missing tags, 'Watch next' links, playlist. Ek dafa theek, dobara nahi chhera jata."""
+    done = []
+    best = sorted(videos, key=lambda v: brain.per_day(v)[0], reverse=True)
+    for v in videos:
+        if len(done) >= FIXES_PER_RUN:
+            return done
+        changes, what = {}, []
+        desc = v["snippet"].get("description", "")
+        others = [o for o in best if o["id"] != v["id"]][:3]
+        if MARK not in desc and len(others) == 3:
+            block = f"\n\n{MARK}\n" + "\n".join(
+                f"{o['snippet']['title']}: https://youtu.be/{o['id']}" for o in others)
+            changes["description"] = fit_description(desc, block)
+            what.append("watch-next links")
+        if len(v["snippet"].get("tags", [])) < 5:
+            plan = package(public, v["snippet"], [])
+            if plan:
+                changes["tags"] = tag_list(plan["tags"])
+                what.append("tags")
+        if changes:
+            try:
+                update(yt, v, **changes)
+                done.append(f"`{v['id']}`: {', '.join(what)}")
+            except Exception as e:
+                print(f"[WARN] Fix failed: {e}")
+    try:
+        pid, have = playlist_members(yt)
+        for v in [v for v in videos if v["id"] not in have][:max(FIXES_PER_RUN - len(done), 0)]:
+            yt.playlistItems().insert(part="snippet", body={"snippet": {
+                "playlistId": pid, "resourceId": {"kind": "youtube#video", "videoId": v["id"]}}}).execute()
+            done.append(f"`{v['id']}`: playlist mein add")
+    except Exception as e:
+        print(f"[WARN] Playlist: {e}")
+    return done
+
+
+def experiment(yt, public, video, changes, can_edit):
+    """Ek waqt mein ek cheez: thumbnail, phir title, phir thumbnail. Tabhi pata chalta hai kya chala."""
+    sn, n = video["snippet"], len(changes)
+    plan = package(public, sn, [c["changes"] for c in changes])
     if not plan:
         return []
-    done = []
-    clean = lambda t: t.replace("<", "").replace(">", "")
-    if can_edit:
-        tags, size = [], 0
-        for t in plan["tags"]:
-            t = clean(t).strip()
-            if t and size + len(t) + 3 <= 450:
-                tags.append(t)
-                size += len(t) + 3
-        rest = sn.get("description", "").split("\n\n", 1)
-        description = clean(plan["intro"]) + ("\n\n" + rest[1] if len(rest) > 1 else "")
-        snippet = {"title": clean(plan["title"])[:100], "description": description[:4900],
-                   "tags": tags, "categoryId": sn["categoryId"]}
-        for key in ("defaultLanguage", "defaultAudioLanguage"):
-            if sn.get(key):
-                snippet[key] = sn[key]
-        try:
-            yt.videos().update(part="snippet", body={"id": video["id"], "snippet": snippet}).execute()
-            done.append(f"title: {sn['title']} -> {snippet['title']} (tags, description bhi)")
-        except Exception as e:
-            print(f"[WARN] Update failed: {e}")
     try:
+        if n % 2 == 1:
+            if not can_edit:
+                return []
+            old, parts = sn["title"], sn.get("description", "").split("\n\n", 1)
+            desc = clean(plan["intro"]) + ("\n\n" + parts[1] if len(parts) > 1 else "")
+            update(yt, video, title=clean(plan["title"])[:100], description=desc[:4900],
+                   tags=tag_list(plan["tags"]))
+            return [f"title: {old} -> {sn['title']}"]
         os.makedirs("work", exist_ok=True)
-        for old in ("work/bg.jpg", "work/video.mp4"):
-            if os.path.exists(old):
-                os.remove(old)
+        for f in ("work/bg.jpg", "work/video.mp4"):
+            if os.path.exists(f):
+                os.remove(f)
         worker.thumbnail(plan["thumb_text"], plan["thumb_prompt"], plan["thumb_keyword"])
         yt.thumbnails().set(videoId=video["id"], media_body=MediaFileUpload("thumbnail.jpg")).execute()
-        done.append("naya thumbnail: " + plan["thumb_text"])
+        return ["naya thumbnail: " + plan["thumb_text"]]
     except Exception as e:
-        print(f"[WARN] Thumbnail update failed: {type(e).__name__}")
-    return done
+        print(f"[WARN] Experiment failed: {e}")
+        return []
+
+
+def pick_weak(videos, log, today):
+    """Channel ke median se neeche wali videos, sab se kam tajurbe wali pehle."""
+    mature = [v for v in videos if brain.per_day(v)[1] >= MIN_AGE_DAYS]
+    if len(mature) < 4:
+        return []
+    median = statistics.median(brain.per_day(v)[0] for v in mature)
+    used = sum(c["date"][:10] == today.date().isoformat() for cs in log.values() for c in cs)
+    weak = []
+    for v in mature:
+        score, changes = brain.per_day(v)[0], log.get(v["id"], [])
+        rested = not changes or (today - dt.datetime.fromisoformat(changes[-1]["date"])).days >= WAIT_DAYS
+        if score < median and len(changes) < MAX_CHANGES and rested:
+            weak.append((len(changes), score, v["id"], v))
+    weak.sort(key=lambda x: x[:3])
+    return [x[3] for x in weak][:max(min(PER_DAY - used, 1), 0)]
 
 
 def main():
     public = build("youtube", "v3", developerKey=os.environ["YOUTUBE_API_KEY"])
-    videos = brain.details(public, brain.channel_video_ids(public))
+    videos = long_videos(public)
     log, today = load_log(), brain.now()
-    rows, weak = [], []
-    for v in videos:
-        _, age, views, likes = brain.per_day(v)
-        rows.append((views, likes, age, v["snippet"]["title"], v["id"]))
-        changes = log.get(v["id"], [])
-        rested = not changes or (today - dt.datetime.fromisoformat(changes[-1]["date"])).days >= WAIT_DAYS
-        if ("#Shorts" not in v["snippet"]["title"] and age >= MIN_AGE_DAYS and views < LOW_VIEWS
-                and len(changes) < MAX_CHANGES and rested):
-            weak.append((len(changes), views, v))
-    weak.sort(key=lambda x: x[:2])
-
-    note = ""
-    if weak:
-        yt, can_edit = owner_client()
-        if not can_edit:
-            note = ("**Title/tags nahi badal sakte:** token ko `https://www.googleapis.com/auth/youtube` "
-                    "scope chahiye. Abhi sirf thumbnail koshish hogi.")
-        for _, views, v in weak[:PER_RUN]:
-            done = improve(yt, public, v, can_edit)
-            if done:
-                log.setdefault(v["id"], []).append(
-                    {"date": today.isoformat(), "views_before": views, "changes": done})
+    yt, can_edit = owner_client()
+    fixes = hygiene(yt, public, videos) if can_edit else []
+    weak = pick_weak(videos, log, today)
+    for v in weak:
+        _, age, views, _ = brain.per_day(v)
+        done = experiment(yt, public, v, log.get(v["id"], []), can_edit)
+        if done:
+            log.setdefault(v["id"], []).append({"date": today.isoformat(), "views_before": views,
+                                                "per_day_before": round(views / age, 2), "changes": done})
     with open(LOG, "w", encoding="utf-8") as f:
         json.dump(log, f, indent=1, ensure_ascii=False)
 
+    note = "" if can_edit else "**Edit band hai:** token ko `" + SCOPE + "` scope chahiye."
     lines = ["# Channel audit", "", note, "", "| Views | Likes | Din | Video |", "|---|---|---|---|"]
-    lines += [f"| {r[0]} | {r[1]} | {r[2]:.0f} | [{r[3].replace('|', '-')}](https://youtu.be/{r[4]}) |"
-              for r in sorted(rows, reverse=True)]
-    lines += ["", "## Tabdeeliyan"]
+    for v in sorted(videos, key=lambda v: brain.per_day(v)[2], reverse=True):
+        _, age, views, likes = brain.per_day(v)
+        lines.append(f"| {views} | {likes} | {age:.0f} | [{v['snippet']['title'].replace('|', '-')}]"
+                     f"(https://youtu.be/{v['id']}) |")
+    lines += ["", "## Tajurbe"]
     for video_id, changes in log.items():
         for c in changes:
             lines.append(f"- {c['date'][:10]} `{video_id}` (views pehle {c['views_before']}): "
                          + "; ".join(c["changes"]))
     with open(REPORT, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
-    print(f"Audit: {len(rows)} videos, {len(weak)} kamzor. {note}")
+    print(f"Audit: {len(videos)} long videos, fixes: {fixes}, tajurbe: {len(weak)}. {note}")
 
 
 if __name__ == "__main__":
