@@ -1,16 +1,35 @@
-import asyncio, datetime as dt, json, os, random, subprocess, textwrap, time, urllib.parse
+import asyncio, datetime as dt, json, os, random, re, subprocess, textwrap, time, urllib.parse
 import requests, edge_tts
-from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageEnhance, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageEnhance, ImageOps, ImageStat
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
+import assets as asset_manifest
+import brain
+import captions as caption_mod
+import clips
+import fxmotion
+import quality
+import registry
+import seo
+import trends
+import visuals
+
 ENV = os.environ
 GEMINI_KEY = ENV["GEMINI_API_KEY"]
 PIXABAY_KEY = ENV["PIXABAY_API_KEY"]
-NICHE = ENV.get("NICHE_QUERY", "AI automation tools")
+NICHE = ENV.get("NICHE_QUERY", "unsolved mysteries documentary")
 PRIVACY = ENV.get("PRIVACY", "private")
-VOICE = "en-US-ChristopherNeural"
+VOICE = ENV.get("VOICE", "en-US-ChristopherNeural")
+VOICE_RATE = ENV.get("VOICE_RATE", "-4%")
+VOICE_PITCH = ENV.get("VOICE_PITCH", "-2Hz")
+SCRIPT_PASSES = max(1, int(ENV.get("SCRIPT_PASSES", "3")))
+QUALITY_GATE = ENV.get("QUALITY_GATE", "private")  # private | skip | off
+QUALITY_MIN_SCORE = int(ENV.get("QUALITY_MIN_SCORE", "60"))
+PLAN = {}  # brain ka chuna hua style plan, upload ke baad record hota hai
+TREND_BRIEF = {}  # is run ka trend snapshot, registry mein record hota hai
+ASSETS = asset_manifest.new_manifest()  # copyright/license manifest
 HISTORY = "used_topics.json"
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 W, H, FPS = 1920, 1080, 30
@@ -27,11 +46,8 @@ def duration(path):
 
 
 def history():
-    try:
-        with open(HISTORY, encoding="utf-8") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return []
+    """Long + Shorts ke tamam purane topics (unified registry)."""
+    return registry.load_topics()
 
 
 # ---------- 1. Trend research ----------
@@ -60,6 +76,25 @@ def search_suggestions():
         except Exception as e:
             print(f"[WARN] Suggestions: {type(e).__name__}")
     return found
+
+
+def trend_brief():
+    """Cached trend intelligence (quota-aware). {} par purana tareeqa."""
+    global TREND_BRIEF
+    if TREND_BRIEF:
+        return TREND_BRIEF
+    try:
+        yt = build("youtube", "v3", developerKey=ENV["YOUTUBE_API_KEY"])
+        TREND_BRIEF = trends.get_trend_brief(
+            NICHE,
+            fetch_fn=lambda niche: trends.fetch_trending_videos(yt, niche))
+    except Exception as e:
+        print(f"[WARN] Trend brief skipped: {type(e).__name__}")
+        TREND_BRIEF = {}
+    if TREND_BRIEF:
+        print(f"   trends: {TREND_BRIEF.get('sample_size')} videos analysed, "
+              f"top tags {[t['tag'] for t in TREND_BRIEF.get('top_tags', [])[:5]]}")
+    return TREND_BRIEF
 
 
 # ---------- Self-learning: apni videos ki performance ----------
@@ -93,13 +128,104 @@ def performance():
 
 
 # ---------- 2. Script + SEO ----------
+def pack_schema():
+    text = {"type": "STRING"}
+    obj = lambda props: {"type": "OBJECT", "properties": props,
+                         "required": list(props)}
+    texts = {"type": "ARRAY", "items": text}
+    return obj({"topic": text, "title": text, "thumb_text": text,
+                "thumb_prompt": text, "thumb_keyword": text,
+                "description": text, "short_title": text,
+                "short_keyword": text, "short_script": text,
+                "tags": texts, "hashtags": texts, "sources": texts,
+                "pinned_comment": text,
+                "clip_parts": {"type": "ARRAY", "items": obj(
+                    {"title": text, "hook": text, "script": text,
+                     "keyword": text, "photo": text})},
+                "scenes": {"type": "ARRAY", "items": obj(
+                    {"narration": text, "keyword": text, "heading": text,
+                     "photo": text})}})
+
+
+def call_gemini_json(prompt, schema=None, rounds=3):
+    """Ek Gemini JSON call, model fallback ke saath. Fail ho to None."""
+    models = gemini_models()
+    for round_no in range(rounds):
+        for model in list(models):
+            try:
+                config = {"responseMimeType": "application/json"}
+                if schema:
+                    config["responseSchema"] = schema
+                r = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": GEMINI_KEY},
+                    json={"contents": [{"parts": [{"text": prompt}]}],
+                          "generationConfig": config}, timeout=240)
+                if r.status_code != 200:
+                    print(f"[WARN] {model}: HTTP {r.status_code}", flush=True)
+                    if r.status_code in (400, 401, 403, 404):
+                        models.remove(model)
+                    continue
+                out = json.loads(
+                    r.json()["candidates"][0]["content"]["parts"][0]["text"])
+                return out[0] if isinstance(out, list) else out
+            except Exception as e:
+                print(f"[WARN] {model}: {type(e).__name__}: {e}")
+        if not models or round_no == rounds - 1:
+            break
+        time.sleep(60 * (round_no + 1))
+    return None
+
+
+def review_pack(pack):
+    """Critic pass: fact-risk + retention check, phir revised pack.
+
+    SCRIPT_PASSES=1 par band. Gemini fail ho to purana pack hi rehta hai.
+    """
+    for pass_no in range(2, SCRIPT_PASSES + 1):
+        score, issues = quality.score_package(pack, history())
+        prompt = f"""You are a strict documentary editor and fact-checker.
+Review this YouTube video pack and return a REVISED version in the same JSON shape.
+Known quality issues (score {score}/100): {issues}
+Rules: remove or soften any unverifiable claim, statistic, quote or date;
+never invent facts. Strengthen the first scene hook (concrete strange true
+detail in the first sentence, no greeting). Add an open loop every 3-4 scenes.
+Cut cliche phrases. Title: specific, curiosity, truthful, max 60 chars, never
+start with a generic prefix like "Unsolved Mysteries Documentary:".
+thumb_text: 2-4 words that add to the title. Keep topic the same.
+Keep 18-24 scenes of 60-80 spoken words each, each with keyword, heading and
+photo (Wikimedia Commons search for a real photo/map of this case, or "").
+Keep sources (real source names/URLs you based facts on, never invented),
+pinned_comment (one engaging question), and clip_parts: 3 standalone Shorts
+parts, each with title, hook (3-5 words), script (80-100 words, own hook,
+ends by pointing to the full video), keyword and photo.
+Pack: {json.dumps(pack)[:24000]}"""
+        revised = call_gemini_json(prompt, pack_schema(), rounds=2)
+        if not revised or quality.script_words(revised) < 800:
+            print(f"   review pass {pass_no}: no usable revision, keeping draft")
+            break
+        new_score, _ = quality.score_package(revised, history())
+        print(f"   review pass {pass_no}: score {score} -> {new_score}")
+        if new_score >= score:
+            pack = revised
+        else:
+            break
+    return pack
+
+
 def gemini_pack():
+    global PLAN
+    try:
+        guidance, PLAN = brain.study(NICHE)
+    except Exception as e:
+        print(f"[WARN] Brain skipped: {type(e).__name__}")
+        guidance, PLAN = performance(), {}
     prompt = f"""You write original English YouTube documentaries.
 Niche: {NICHE}
-Top videos this week with their tags (inspiration only, never copy): {trending_titles()}
+{trends.format_brief(trend_brief()) or "Top videos this week: " + str(trending_titles())}
 What people type into YouTube search: {search_suggestions()}
-Already covered, do not repeat: {history()[-50:]}
-{performance()}
+Already covered, do not repeat or re-angle these cases: {history()[-80:]}
+{guidance}
 Write an 8-10 minute documentary with a fresh angle, a strong hook and real insight.
 Do not invent statistics, quotes or events.
 Retention rules: open on the most surprising true moment, with no greeting or channel intro.
@@ -121,47 +247,31 @@ description (150-250 words), tags (15 strings), hashtags (5 strings),
 short_title (max 70 chars), short_keyword (three comma-separated stock footage searches),
 short_script: 80-100 spoken words for a vertical Short about the most gripping moment of this story;
 start mid-action, stay truthful, end by saying the full story is on the channel
-scenes: 18-24 objects {{"narration": "60-80 spoken words", "keyword": "three comma-separated stock footage searches", "heading": "2-5 word chapter name"}}"""
-    text, obj = {"type": "STRING"}, lambda props: {"type": "OBJECT", "properties": props, "required": list(props)}
-    texts = {"type": "ARRAY", "items": text}
-    schema = obj({"topic": text, "title": text, "thumb_text": text, "thumb_prompt": text, "thumb_keyword": text,
-                  "description": text, "short_title": text, "short_keyword": text,
-                  "short_script": text, "tags": texts, "hashtags": texts,
-                  "scenes": {"type": "ARRAY", "items": obj({"narration": text, "keyword": text, "heading": text})}})
-    models = gemini_models()
-    for round_no in range(6):
-        for model in list(models):
-            try:
-                r = requests.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    headers={"x-goog-api-key": GEMINI_KEY},
-                    json={"contents": [{"parts": [{"text": prompt}]}],
-                          "generationConfig": {"responseMimeType": "application/json",
-                                               "responseSchema": schema}},
-                    timeout=240)
-                if r.status_code != 200:
-                    print(f"[WARN] {model}: HTTP {r.status_code}", flush=True)
-                    if r.status_code in (400, 401, 403, 404):
-                        print(r.text[:300])
-                        models.remove(model)
-                    continue
-                pack = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-                if isinstance(pack, list):
-                    pack = pack[0]
-                words = sum(len(x["narration"].split()) for x in pack["scenes"])
-                if words < 800:
-                    print(f"[WARN] {model}: script too short ({words} words)")
-                    continue
-                print(f"   script by {model}, {words} words")
-                return pack
-            except Exception as e:
-                print(f"[WARN] {model}: {type(e).__name__}: {e}")
-        if not models:
+sources: 3-6 real source names/URLs the facts come from (never invent a URL)
+pinned_comment: one specific question that invites theories in the comments
+clip_parts: exactly 3 standalone vertical Shorts parts from distinct moments,
+each with title (max 60 chars), hook (3-5 on-screen words), script
+(80-100 spoken words, starts mid-action, truthful, ends pointing to the
+full documentary), keyword (three comma-separated stock searches) and
+photo (Wikimedia search or empty string)
+scenes: 18-24 objects {{"narration": "60-80 spoken words", "keyword": "three comma-separated stock footage searches", "heading": "2-5 word chapter name", "photo": "Wikimedia Commons search for a real photo, portrait or map of this exact case, or empty string"}}"""
+    for attempt in range(3):
+        pack = call_gemini_json(prompt, pack_schema(), rounds=2)
+        if not pack:
             break
-        if round_no < 5:
-            wait = 60 * (round_no + 1)
-            print(f"   Gemini busy, {wait}s baad dobara...", flush=True)
-            time.sleep(wait)
+        words = quality.script_words(pack)
+        if words < 800:
+            print(f"[WARN] script too short ({words} words), retrying")
+            continue
+        print(f"   draft script, {words} words")
+        pack = review_pack(pack)
+        pack["title"] = quality.clean_title(pack.get("title", ""))
+        pack["hashtags"] = [h.lstrip("#") for h in
+                            quality.clean_hashtags(pack.get("hashtags", []))]
+        pack["tags"] = trends.recommend_tags(
+            pack.get("tags", []), trend_brief().get("top_tags", []),
+            topic=pack.get("topic", ""), title=pack["title"], niche=NICHE)
+        return pack
     raise SystemExit("Gemini failed. Nothing uploaded.")
 
 
@@ -183,7 +293,8 @@ def gemini_models():
 # ---------- 3. Voice + subtitles ----------
 async def speak(text, path):
     words = []
-    com = edge_tts.Communicate(text, VOICE, boundary="WordBoundary")
+    com = edge_tts.Communicate(text, VOICE, rate=VOICE_RATE, pitch=VOICE_PITCH,
+                               boundary="WordBoundary")
     with open(path, "wb") as f:
         async for c in com.stream():
             if c["type"] == "audio":
@@ -195,10 +306,32 @@ async def speak(text, path):
 
 
 def voice(text, idx):
+    """Sentence by sentence, darmiyan mein natural pause: zyada human lagta hai."""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
     for attempt in range(4):
         try:
-            words = asyncio.run(speak(text, f"work/v{idx}.mp3"))
-            run("-i", f"work/v{idx}.mp3", "-ar", "48000", "-ac", "2", f"work/v{idx}.wav")
+            if len(sentences) <= 1:
+                words = asyncio.run(speak(text, f"work/v{idx}.mp3"))
+                run("-i", f"work/v{idx}.mp3", "-ar", "48000", "-ac", "2",
+                    f"work/v{idx}.wav")
+                return words
+            words, parts, offset = [], [], 0.0
+            pause = float(ENV.get("VOICE_PAUSE_SECONDS", "0.35"))
+            for n, sentence in enumerate(sentences):
+                timing = asyncio.run(speak(sentence, f"work/v{idx}_{n}.mp3"))
+                run("-i", f"work/v{idx}_{n}.mp3", "-ar", "48000", "-ac", "2",
+                    f"work/v{idx}_{n}.wav")
+                words += [(w, a + offset, b + offset) for w, a, b in timing]
+                parts.append(f"work/v{idx}_{n}.wav")
+                offset += duration(parts[-1])
+                if n < len(sentences) - 1 and pause > 0:
+                    silence = f"work/v{idx}_sil{n}.wav"
+                    run("-f", "lavfi", "-i",
+                        "anullsrc=channel_layout=stereo:sample_rate=48000",
+                        "-t", f"{pause:.2f}", silence)
+                    parts.append(silence)
+                    offset += pause
+            concat(parts, f"work/v{idx}.wav")
             return words
         except Exception as e:
             print(f"[WARN] TTS retry {attempt + 1}: {e}")
@@ -206,30 +339,64 @@ def voice(text, idx):
     raise SystemExit("TTS failed")
 
 
+def music_bed(seconds):
+    """Licensed asset ho to woh, warna copyright-safe procedural ambience."""
+    if ENV.get("BACKGROUND_MUSIC", "on").lower() == "off":
+        return None
+    if os.path.isdir("assets/music"):
+        tracks = [f"assets/music/{m}" for m in os.listdir("assets/music")
+                  if m.lower().endswith((".mp3", ".wav", ".m4a"))]
+        if tracks:
+            track = random.choice(tracks)
+            asset_manifest.add_asset(
+                ASSETS, "music", "assets/music (owner-supplied)",
+                "owner-licensed", identifier=os.path.basename(track))
+            return track
+    bed = "work/ambient.wav"
+    try:  # dark room tone: filtered pink noise + slow swell, koi copyright nahi
+        run("-f", "lavfi", "-i",
+            f"anoisesrc=color=pink:duration={seconds + 2:.1f}:sample_rate=48000",
+            "-af", "lowpass=f=220,volume=0.5,tremolo=f=0.08:d=0.6,"
+                   f"afade=t=in:st=0:d=3,afade=t=out:st={max(seconds - 3, 0):.1f}:d=3",
+            "-ac", "2", bed)
+        asset_manifest.add_asset(ASSETS, "music", "ffmpeg procedural ambience",
+                                 "procedural", identifier="ambient.wav")
+        return bed
+    except Exception as e:
+        print(f"[WARN] Ambient bed failed: {type(e).__name__}")
+        return None
+
+
+def audio_mix_graph(voice_label="1:a", music_label="2:a"):
+    """Voice ke neeche music duck + loudness normalize (-14 LUFS)."""
+    return (f"[{voice_label}]asplit=2[voice][key];"
+            f"[{music_label}]volume=0.16[bed];"
+            "[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=80:"
+            "release=600[ducked];"
+            "[voice][ducked]amix=inputs=2:duration=first:normalize=0,"
+            "loudnorm=I=-14:TP=-1.5:LRA=11[a]")
+
+
+def voice_only_graph(voice_label="1:a"):
+    return f"[{voice_label}]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+
+
 def ts(sec):
     cs = int(sec * 100)
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
-def subtitles(words):
-    head = f"""[Script Info]
-ScriptType: v4.00+
-PlayResX: {W}
-PlayResY: {H}
+def subtitles(words, hook=None):
+    """Animated karaoke captions (CAPTIONS=off par khaali file)."""
+    if caption_mod.captions_enabled():
+        caption_mod.write_ass("work/subs.ass", words, W, H, hook=hook,
+                              style=caption_mod.caption_style())
+    else:
+        caption_mod.write_ass("work/subs.ass", [], W, H)
 
-[V4+ Styles]
-Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
-Style: D,DejaVu Sans,{80 if H > W else 64},&H00FFFFFF,&H00000000,&H80000000,-1,1,4,2,2,80,80,{520 if H > W else 100}
 
-[Events]
-Format: Layer, Start, End, Style, Text
-"""
-    with open("work/subs.ass", "w", encoding="utf-8") as f:
-        f.write(head)
-        for i in range(0, len(words), 4):
-            group = words[i:i + 4]
-            text = " ".join(w[0] for w in group).upper().replace("{", "").replace("}", "")
-            f.write(f"Dialogue: 0,{ts(group[0][1])},{ts(group[-1][2])},D,{text}\n")
+def captions_filter():
+    return "work/subs.ass" if caption_mod.captions_enabled() else None
 
 
 # ---------- 4. Stock footage ----------
@@ -272,9 +439,21 @@ def scene_video(idx, keyword, seconds, used):
                 with open(raw, "wb") as f:
                     for chunk in resp.iter_content(1 << 18):
                         f.write(chunk)
-            run("-i", raw, "-t", f"{min(left, 5):.3f}", "-an", "-vf",
-                f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},format=yuv420p",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", out)
+            clip_seconds = min(left, 5)
+            filt = fxmotion.stock_filter(W, H, clip_seconds,
+                                         fxmotion.fx_level(),
+                                         seed=len(parts), fps=FPS)
+            try:
+                run("-i", raw, "-t", f"{clip_seconds:.3f}", "-an", "-vf", filt,
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", out)
+            except Exception:  # FX fail ho to plain crop, render na ruke
+                run("-i", raw, "-t", f"{clip_seconds:.3f}", "-an", "-vf",
+                    fxmotion.plain_stock_filter(W, H, FPS),
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", out)
+            asset_manifest.add_asset(
+                ASSETS, "stock_video", "Pixabay",
+                "Pixabay Content License", identifier=hit.get("id", ""),
+                url=hit.get("pageURL", ""))
             left -= duration(out)
             parts.append(out)
             used.add(hit["id"])
@@ -283,10 +462,20 @@ def scene_video(idx, keyword, seconds, used):
     if not parts:
         raise SystemExit(f"No footage for '{keyword}'. Check PIXABAY_API_KEY.")
     i = 0
-    while left > 0.05:  # footage kam ho to repeat
+    while left > 0.05:  # footage kam ho to wahi clip naye crop/zoom ke saath
         clip = parts[i % len(parts)]
-        parts.append(clip)
-        left -= duration(clip)
+        variant = f"work/p{idx}_fill{i}.mp4"
+        try:
+            run("-i", clip, "-vf",
+                f"crop=iw*0.82:ih*0.82:iw*{0.05 + 0.06 * (i % 3)}:ih*0.08,"
+                f"scale={W}:{H},eq=contrast=1.05:saturation=0.92,fps={FPS},"
+                "format=yuv420p",
+                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                variant)
+            parts.append(variant)
+        except Exception:
+            parts.append(clip)
+        left -= duration(parts[-1])
         i += 1
     concat(parts, f"work/s{idx}.mp4", seconds)
 
@@ -299,7 +488,7 @@ def concat(files, out, seconds=None):
 
 
 # ---------- 5. Render ----------
-def render(scenes):
+def render(scenes, hook=None):
     words, used, videos, audios, offset = [], set(), [], [], 0.0
     for i, s in enumerate(scenes):
         print(f"   scene {i + 1}/{len(scenes)}", flush=True)
@@ -307,56 +496,123 @@ def render(scenes):
         timing = voice(s["narration"], i)
         length = duration(f"work/v{i}.wav")
         words += [(w, a + offset, b + offset) for w, a, b in timing]
-        scene_video(i, s["keyword"], length, used)
+        photo, meta = visuals.archive_photo_with_meta(s.get("photo")) \
+            if s.get("photo") else (None, None)
+        if photo:  # asal case photo/map, parallax zoom ke saath
+            if meta:
+                asset_manifest.add_asset(ASSETS, **meta)
+            visuals.photo_scene(run, i, photo, length, W, H, zoom_in=i % 2 == 0)
+        else:
+            scene_video(i, s["keyword"], length, used)
         videos.append(f"work/s{i}.mp4")
         audios.append(f"work/v{i}.wav")
         offset += length
     concat(videos, "work/video.mp4")
     concat(audios, "work/audio.wav")
-    subtitles(words)
+    subtitles(words, hook=hook)
 
-    music = []
-    if os.path.isdir("assets/music"):
-        music = [f"assets/music/{m}" for m in os.listdir("assets/music") if m.endswith(".mp3")]
+    bed = music_bed(offset)
     inputs = ["-i", "work/video.mp4", "-i", "work/audio.wav"]
-    graph = "[0:v]eq=contrast=1.06:saturation=1.1,vignette=PI/5,ass=work/subs.ass[v]"
-    audio = "1:a"
-    if music:
-        inputs += ["-stream_loop", "-1", "-i", random.choice(music)]
-        graph += ";[2:a]volume=0.08[m];[1:a][m]amix=inputs=2:duration=first:normalize=0[a]"
-        audio = "[a]"
-    run(*inputs, "-filter_complex", graph, "-map", "[v]", "-map", audio,
-        "-t", f"{offset:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "final.mp4")
+    video_graph = ("[0:v]" + fxmotion.grade_filter(
+        vertical=H > W, captions_path=captions_filter()) + "[v]")
+    attempts = []
+    if bed:
+        attempts.append((inputs + ["-stream_loop", "-1", "-i", bed],
+                         video_graph + ";" + audio_mix_graph()))
+    attempts.append((inputs, video_graph + ";" + voice_only_graph()))
+    attempts.append((inputs, video_graph))  # aakhri fallback: raw voice
+    for attempt_inputs, graph in attempts:
+        audio = "[a]" if "[a]" in graph else "1:a"
+        try:
+            run(*attempt_inputs, "-filter_complex", graph, "-map", "[v]",
+                "-map", audio, "-t", f"{offset:.3f}", "-c:v", "libx264",
+                "-preset", "veryfast", "-crf", "22", "-c:a", "aac",
+                "-b:a", "192k", "-movflags", "+faststart", "final.mp4")
+            break
+        except Exception as e:
+            print(f"[WARN] Render audio fallback: {type(e).__name__}")
+    else:
+        raise SystemExit("Render failed")
 
 
-# ---------- Shorts (vertical) ----------
-def make_short(pack):
+# ---------- Shorts (vertical) / long-to-Shorts clip parts ----------
+def make_clip(spec, idx, out_path, used_clips=None):
+    """Ek vertical Short render karo (clip part ya standalone spec)."""
     global W, H
     long_size, (W, H) = (W, H), (1080, 1920)
     try:
-        words = voice(pack["short_script"], "short")
-        length = duration("work/vshort.wav")
-        scene_video("short", pack["short_keyword"], length, set())
-        subtitles(words)
-        run("-i", "work/sshort.mp4", "-i", "work/vshort.wav", "-vf", "ass=work/subs.ass",
-            "-map", "0:v", "-map", "1:a", "-t", f"{length:.3f}", "-c:v", "libx264",
-            "-preset", "veryfast", "-crf", "22", "-c:a", "aac", "-b:a", "192k", "short.mp4")
+        words = voice(spec["script"], idx)
+        length = duration(f"work/v{idx}.wav")
+        photo, meta = visuals.archive_photo_with_meta(spec.get("photo")) \
+            if spec.get("photo") else (None, None)
+        if photo:
+            if meta:
+                asset_manifest.add_asset(ASSETS, **meta)
+            visuals.photo_scene(run, idx, photo, length, W, H, zoom_in=True)
+        else:
+            scene_video(idx, spec["keyword"], length,
+                        used_clips if used_clips is not None else set())
+        subtitles(words, hook=spec.get("hook"))
+        bed = music_bed(length)
+        inputs = ["-i", f"work/s{idx}.mp4", "-i", f"work/v{idx}.wav"]
+        graph = ("[0:v]" + fxmotion.grade_filter(
+            vertical=True, captions_path=captions_filter()) + "[v];")
+        if bed:
+            inputs += ["-stream_loop", "-1", "-i", bed]
+            graph += audio_mix_graph()
+        else:
+            graph += voice_only_graph()
+        try:
+            run(*inputs, "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
+                "-t", f"{length:.3f}", "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "22", "-c:a", "aac", "-b:a", "192k", out_path)
+        except Exception:
+            run("-i", f"work/s{idx}.mp4", "-i", f"work/v{idx}.wav",
+                "-vf", fxmotion.grade_filter(
+                    vertical=True, captions_path=captions_filter()),
+                "-map", "0:v", "-map", "1:a", "-t", f"{length:.3f}",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+                "-c:a", "aac", "-b:a", "192k", out_path)
+        return out_path
     finally:
         W, H = long_size
 
 
-def upload_short(yt, pack, long_id):
-    title = pack["short_title"].replace("<", "").replace(">", "")[:90] + " #Shorts"
+def make_short(pack):
+    spec = {"script": pack["short_script"], "keyword": pack["short_keyword"],
+            "hook": pack.get("thumb_text"), "photo": ""}
+    return make_clip(spec, "short", "short.mp4")
+
+
+def upload_clip(yt, spec, pack, long_id, path):
     body = {
-        "snippet": {"title": title, "categoryId": "28",
-                    "description": f"Full documentary: https://youtu.be/{long_id}\n\n#Shorts #mystery"},
+        "snippet": {"title": spec["title"], "categoryId": "28",
+                    "tags": trends.recommend_tags(
+                        pack.get("tags", []),
+                        trend_brief().get("top_tags", []),
+                        topic=pack.get("topic", ""),
+                        title=spec.get("title", ""), niche=NICHE,
+                        max_tags=10, max_chars=300),
+                    "description": seo.clip_description(spec, pack, long_id)},
         "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
                    "containsSyntheticMedia": True},
     }
-    media = MediaFileUpload("short.mp4", mimetype="video/mp4", resumable=True)
-    res = yt.videos().insert(part="snippet,status", body=body, media_body=media).execute(num_retries=5)
-    print(f"[OK] Short uploaded: https://youtu.be/{res['id']}")
+    media = MediaFileUpload(path, mimetype="video/mp4", resumable=True)
+    res = yt.videos().insert(part="snippet,status", body=body,
+                             media_body=media).execute(num_retries=5)
+    print(f"[OK] Clip part {spec['part']}/{spec['total']} uploaded "
+          f"({PRIVACY}): https://youtu.be/{res['id']}")
+    registry.record_topic(pack["topic"], res["id"], kind="clip_part",
+                          extra={"trend": trends.snapshot(
+                              trend_brief(), pack.get("tags", []),
+                              spec.get("title", ""))})
+    return res["id"]
+
+
+def upload_short(yt, pack, long_id):
+    spec = {"part": 1, "total": 1,
+            "title": quality.shorts_title(pack["short_title"])}
+    return upload_clip(yt, spec, pack, long_id, "short.mp4")
 
 
 # ---------- 6. Thumbnail ----------
@@ -371,6 +627,8 @@ def thumbnail_background(prompt, keyword):
     try:  # 1) AI image
         save("https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt[:300])
              + "?width=1280&height=720&nologo=true")
+        asset_manifest.add_asset(ASSETS, "thumbnail", "Pollinations AI image",
+                                 "ai-generated", identifier=keyword)
         return print("   thumbnail: AI image")
     except Exception as e:
         print(f"[WARN] AI image failed: {type(e).__name__}")
@@ -378,35 +636,80 @@ def thumbnail_background(prompt, keyword):
         r = requests.get("https://pixabay.com/api/", timeout=30, params={
             "key": PIXABAY_KEY, "q": keyword[:100], "image_type": "photo",
             "orientation": "horizontal", "safesearch": "true"})
-        save(r.json()["hits"][0]["largeImageURL"])
+        hit = r.json()["hits"][0]
+        save(hit["largeImageURL"])
+        asset_manifest.add_asset(ASSETS, "thumbnail", "Pixabay",
+                                 "Pixabay Content License",
+                                 identifier=hit.get("id", ""),
+                                 url=hit.get("pageURL", ""))
         return print("   thumbnail: Pixabay photo")
     except Exception as e:
         print(f"[WARN] Photo failed: {type(e).__name__}")
     run("-ss", "3", "-i", "work/video.mp4", "-frames:v", "1", "work/bg.jpg")
+    asset_manifest.add_asset(ASSETS, "thumbnail", "own video frame",
+                             "procedural", identifier="video.mp4 frame")
 
 
-def thumbnail(text, prompt, keyword="mystery"):
-    thumbnail_background(prompt, keyword)
-    img = ImageOps.fit(Image.open("work/bg.jpg").convert("RGB"), (1280, 720))
-    img = ImageEnhance.Color(ImageEnhance.Contrast(img).enhance(1.25)).enhance(1.3)
-    img = ImageEnhance.Sharpness(img).enhance(1.6)
-    shade = Image.linear_gradient("L").rotate(-90).resize((900, 720))  # left dark, right clear
-    img.paste((0, 0, 0), (0, 0), ImageChops.multiply(shade, Image.new("L", shade.size, 235)))
+THUMB_STYLES = (
+    {"accent": (200, 10, 10), "first": (255, 225, 0), "shade": 235, "wrap": 10},
+    {"accent": (0, 90, 200), "first": (255, 255, 255), "shade": 210, "wrap": 12},
+    {"accent": (255, 140, 0), "first": (255, 225, 0), "shade": 255, "wrap": 8},
+)
+
+
+def _thumb_variant(base, text, style):
+    img = base.copy()
+    shade = Image.linear_gradient("L").rotate(-90).resize((900, 720))
+    img.paste((0, 0, 0), (0, 0), ImageChops.multiply(
+        shade, Image.new("L", shade.size, style["shade"])))
     draw = ImageDraw.Draw(img)
-    lines = textwrap.wrap(text.upper(), 10)[:3] or ["MYSTERY"]
+    lines = textwrap.wrap(text.upper(), style["wrap"])[:3] or ["MYSTERY"]
     size = 170
-    while size > 60 and max(draw.textlength(x, ImageFont.truetype(FONT, size)) for x in lines) > 700:
+    while size > 60 and max(
+            draw.textlength(x, ImageFont.truetype(FONT, size))
+            for x in lines) > 700:
         size -= 6
     font = ImageFont.truetype(FONT, size)
     step = int(size * 1.18)
     y = (720 - step * len(lines)) // 2
+    text_area = 0
     for n, line in enumerate(lines):
-        if n == len(lines) - 1:  # aakhri line red box mein
-            draw.rectangle((40, y + 4, 80 + draw.textlength(line, font), y + step - 2), fill=(200, 10, 10))
-        draw.text((60, y), line, font=font, stroke_width=7, stroke_fill="black",
-                  fill=(255, 225, 0) if n == 0 else "white")
+        width = draw.textlength(line, font)
+        text_area += width * size
+        if n == len(lines) - 1:  # aakhri line accent box mein
+            draw.rectangle((40, y + 4, 80 + width, y + step - 2),
+                           fill=style["accent"])
+        draw.text((60, y), line, font=font, stroke_width=7,
+                  stroke_fill="black",
+                  fill=style["first"] if n == 0 else "white")
         y += step
-    img.save("thumbnail.jpg", quality=92)
+    grey = img.convert("L")
+    stat = ImageStat.Stat(grey)
+    metrics = {"contrast": stat.stddev[0], "brightness": stat.mean[0],
+               "text_coverage": text_area / (1280 * 720),
+               "text_height_ratio": size / 720}
+    return img, metrics
+
+
+def thumbnail(text, prompt, keyword="mystery"):
+    """3 variants banao, measurable score se best chuno, baqi audit ke liye."""
+    thumbnail_background(prompt, keyword)
+    base = ImageOps.fit(Image.open("work/bg.jpg").convert("RGB"), (1280, 720))
+    base = ImageEnhance.Color(
+        ImageEnhance.Contrast(base).enhance(1.25)).enhance(1.3)
+    base = ImageEnhance.Sharpness(base).enhance(1.6)
+    variants = []
+    for n, style in enumerate(THUMB_STYLES, 1):
+        img, metrics = _thumb_variant(base, text, style)
+        path = f"work/thumb_{n}.jpg"
+        img.save(path, quality=92)
+        variants.append({"path": path, "metrics": metrics,
+                         "score": quality.score_thumbnail_metrics(metrics)})
+    best = quality.choose_thumbnail_variant(variants)
+    Image.open(best["path"]).save("thumbnail.jpg", quality=92)
+    print(f"   thumbnail variants: {[v['score'] for v in variants]} "
+          f"-> {best['path']}")
+    return variants
 
 
 # ---------- 7. Upload ----------
@@ -421,14 +724,10 @@ def upload(pack):
         if t and size + len(t) + 3 <= 450:
             tags.append(t)
             size += len(t) + 3
-    tail = " ".join("#" + h.lstrip("#").replace(" ", "") for h in pack["hashtags"][:5])
-    clean = lambda s: s.replace("<", "").replace(">", "")
-    chapters = "\n".join(
-        f"{int(x['start']) // 60}:{int(x['start']) % 60:02d} {x.get('heading', 'Next')}"
-        for x in pack.get("scenes", [])[::4])
+    credits = asset_manifest.credits_summary(ASSETS)
     body = {
-        "snippet": {"title": clean(pack["title"])[:100], "tags": tags, "categoryId": "28",
-                    "description": clean(f"{pack['description']}\n\n{chapters}\n\n{tail}")[:4900]},
+        "snippet": {"title": quality.clean_title(pack["title"], 100), "tags": tags, "categoryId": "28",
+                    "description": seo.build_description(pack, credits=credits)},
         "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
                    "containsSyntheticMedia": True},
     }
@@ -437,10 +736,31 @@ def upload(pack):
     response = None
     while response is None:
         _, response = request.next_chunk(num_retries=5)
-    print(f"[OK] Uploaded: https://youtu.be/{response['id']}")
-    topics = history() + [pack["topic"]]  # file kholne se PEHLE parhein
-    with open(HISTORY, "w", encoding="utf-8") as f:
+    print(f"[OK] Uploaded ({PRIVACY}): https://youtu.be/{response['id']}")
+    registry.record_topic(pack["topic"], response["id"], kind="long",
+                          extra={"trend": trends.snapshot(
+                              trend_brief(), tags, pack.get("title", ""))})
+    topics = history()
+    with open(HISTORY, "w", encoding="utf-8") as f:  # legacy file bhi fresh rakho
         json.dump(topics, f, indent=2)
+    try:  # API pin nahi kar sakti: text state mein save, owner Studio se pin kare
+        pinned = seo.pinned_comment(pack)
+        with open("work/pinned_comment.txt", "w", encoding="utf-8") as f:
+            f.write(pinned + "\n")
+        rows = []
+        if os.path.exists("pinned_comments.json"):
+            with open("pinned_comments.json", encoding="utf-8") as f:
+                rows = json.load(f)
+        rows.append({"video_id": response["id"], "text": pinned,
+                     "date": dt.datetime.now(dt.timezone.utc).isoformat()})
+        with open("pinned_comments.json", "w", encoding="utf-8") as f:
+            json.dump(rows[-100:], f, indent=1, ensure_ascii=False)
+    except Exception as e:
+        print(f"[WARN] Pinned comment save failed: {type(e).__name__}")
+    try:
+        brain.record(response["id"], pack["topic"], PLAN)
+    except Exception as e:
+        print(f"[WARN] Brain record failed: {type(e).__name__}")
     try:
         yt.thumbnails().set(videoId=response["id"], media_body=MediaFileUpload("thumbnail.jpg")).execute()
     except Exception as e:
@@ -449,21 +769,57 @@ def upload(pack):
 
 
 def main():
+    global PRIVACY, ASSETS
     os.makedirs("work", exist_ok=True)
+    ASSETS = asset_manifest.new_manifest()
     print("1) Script + SEO", flush=True)
     pack = gemini_pack()
+    score, issues = quality.score_package(pack, history())
+    decision = quality.gate_decision(score, issues, QUALITY_GATE,
+                                     QUALITY_MIN_SCORE)
+    print(f"   quality gate: score {score}/100, issues {issues} -> {decision}")
+    if decision == "skip":
+        raise SystemExit("Quality gate: weak/duplicate pack skipped, "
+                         "nothing uploaded.")
+    if decision == "private" and PRIVACY == "public":
+        print("[WARN] Quality gate: uploading PRIVATE instead of public")
+        PRIVACY = "private"
+    ASSETS["topic"] = pack.get("topic", "")
     print("2) Voice, footage, render", flush=True)
-    render(pack["scenes"])
+    render(pack["scenes"], hook=pack.get("thumb_text"))
     print("3) Thumbnail", flush=True)
     thumbnail(pack["thumb_text"], pack["thumb_prompt"], pack.get("thumb_keyword", "mystery"))
+    asset_manifest.save_manifest(ASSETS)
+    if not asset_manifest.manifest_ok(ASSETS):
+        print("[WARN] Asset manifest mein unknown-licence asset hai: "
+              "work/assets.json check karein")
+    parts = clips.derive_clip_parts(pack, clips.clips_per_long())
+    print(f"   clip parts: {len(parts)} "
+          f"(CLIPS_PER_LONG={clips.clips_per_long()})")
+    if ENV.get("DRY_RUN", "").lower() in ("1", "true", "yes"):
+        used_clips = set()
+        for spec in parts:  # dry-run mein parts render, upload nahi
+            make_clip(spec, f"clip{spec['part']}",
+                      f"work/clip_part_{spec['part']}.mp4",
+                      used_clips=used_clips)
+        asset_manifest.save_manifest(ASSETS)
+        print("[OK] Dry run: final.mp4 + thumbnail.jpg + "
+              f"{len(parts)} clip parts ready, no upload")
+        return
     print("4) Upload", flush=True)
     yt, video_id = upload(pack)
-    print("5) Short", flush=True)
-    try:  # Short fail ho to bhi lambi video wala run kamyab rahe
-        make_short(pack)
-        upload_short(yt, pack, video_id)
-    except (Exception, SystemExit) as e:
-        print(f"[WARN] Short failed: {type(e).__name__}: {e}")
+    print("5) Clip parts (Shorts)", flush=True)
+    used_clips = set()
+    for spec in parts:  # ek part fail ho to baqi + long run kamyab rahe
+        try:
+            path = make_clip(spec, f"clip{spec['part']}",
+                             f"work/clip_part_{spec['part']}.mp4",
+                             used_clips=used_clips)
+            upload_clip(yt, spec, pack, video_id, path)
+        except (Exception, SystemExit) as e:
+            print(f"[WARN] Clip part {spec['part']} failed: "
+                  f"{type(e).__name__}: {e}")
+    asset_manifest.save_manifest(ASSETS)
 
 
 if __name__ == "__main__":

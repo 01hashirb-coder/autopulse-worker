@@ -1,0 +1,11 @@
+work/
+final.mp4
+short.mp4
+thumbnail.jpg
+__pycache__/
+*.pyc
+.env
+*.env
+secrets.json
+client_secret*.json
+token*.json

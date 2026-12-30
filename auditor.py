@@ -4,10 +4,11 @@ import requests
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
-import brain, worker
+import analytics, brain, manager, quality, trends, worker
 
 LOG, REPORT = "audit.json", "audit_report.md"
 MIN_AGE_DAYS = 2      # is se pehle data kam hota hai
+MIN_VIEWS = int(os.environ.get("AUDIT_MIN_VIEWS", "10"))  # experiment ke liye data
 WAIT_DAYS = 7         # tabdeeli ka asar dekhne ka waqt
 MAX_CHANGES = 3       # ek video par zindagi mein
 PER_DAY = 3           # channel par roz zyada se zyada tajurbe
@@ -95,8 +96,18 @@ def ask_gemini(prompt):
     return None
 
 
+def trend_brief(public):
+    niche = os.environ.get("NICHE_QUERY", "unsolved mysteries documentary")
+    return trends.get_trend_brief(
+        niche,
+        fetch_fn=lambda n: trends.fetch_trending_videos(public, n))
+
+
 def package(public, sn, history):
+    brief = trends.format_brief(trend_brief(public))
     return ask_gemini(f"""This YouTube documentary gets few views. Repackage it truthfully.
+{brief}
+Use only tags relevant to this exact subject; never stuff unrelated trending tags.
 Current title: {sn['title']}
 Description: {sn.get('description', '')[:800]}
 Tags: {sn.get('tags', [])}
@@ -112,14 +123,14 @@ def clean(text):
     return text.replace("<", "").replace(">", "")
 
 
-def tag_list(raw):
-    tags, size = [], 0
-    for t in raw:
-        t = clean(t).strip()
-        if t and size + len(t) + 3 <= 450:
-            tags.append(t)
-            size += len(t) + 3
-    return tags
+def tag_list(raw, public=None, topic="", title=""):
+    """Gemini tags + relevant trend tags, limits enforced."""
+    trend_tags = []
+    if public is not None:
+        trend_tags = trend_brief(public).get("top_tags", [])
+    niche = os.environ.get("NICHE_QUERY", "unsolved mysteries documentary")
+    return trends.recommend_tags(raw, trend_tags, topic=topic,
+                                 title=title, niche=niche)
 
 
 def update(yt, video, **changes):
@@ -175,7 +186,8 @@ def hygiene(yt, public, videos):
         if len(v["snippet"].get("tags", [])) < 5:
             plan = package(public, v["snippet"], [])
             if plan:
-                changes["tags"] = tag_list(plan["tags"])
+                changes["tags"] = tag_list(plan["tags"], public,
+                                       title=v["snippet"]["title"])
                 what.append("tags")
         if changes:
             try:
@@ -206,8 +218,9 @@ def experiment(yt, public, video, changes, can_edit):
                 return []
             old, parts = sn["title"], sn.get("description", "").split("\n\n", 1)
             desc = clean(plan["intro"]) + ("\n\n" + parts[1] if len(parts) > 1 else "")
-            update(yt, video, title=clean(plan["title"])[:100], description=desc[:4900],
-                   tags=tag_list(plan["tags"]))
+            update(yt, video, title=quality.clean_title(plan["title"], 100), description=desc[:4900],
+                   tags=tag_list(plan["tags"], public,
+                                 title=plan["title"]))
             return [f"title: {old} -> {sn['title']}"]
         os.makedirs("work", exist_ok=True)
         for f in ("work/bg.jpg", "work/video.mp4"):
@@ -230,9 +243,11 @@ def pick_weak(videos, log, today):
     used = sum(c["date"][:10] == today.date().isoformat() for cs in log.values() for c in cs)
     weak = []
     for v in mature:
-        score, changes = brain.per_day(v)[0], log.get(v["id"], [])
+        score, age, views, _likes = brain.per_day(v)
+        changes = log.get(v["id"], [])
         rested = not changes or (today - dt.datetime.fromisoformat(changes[-1]["date"])).days >= WAIT_DAYS
-        if score < median and len(changes) < MAX_CHANGES and rested:
+        enough_data = views >= MIN_VIEWS or age >= WAIT_DAYS
+        if score < median and len(changes) < MAX_CHANGES and rested and enough_data:
             weak.append((len(changes), score, v["id"], v))
     weak.sort(key=lambda x: x[:3])
     return [x[3] for x in weak][:max(min(PER_DAY - used, 1), 0)]
@@ -255,10 +270,17 @@ def main():
         json.dump(log, f, indent=1, ensure_ascii=False)
 
     note = "" if can_edit else "**Edit band hai:** token ko `" + SCOPE + "` scope chahiye."
-    lines = ["# Channel audit", "", note, "", "| Views | Likes | Din | Video |", "|---|---|---|---|"]
+    signals = analytics.fetch_video_signals([v["id"] for v in videos])
+    lines = ["# Channel audit", "", note, "",
+             "| Views | Likes | Din | Retention % | Watch min | Video |",
+             "|---|---|---|---|---|---|"]
     for v in sorted(videos, key=lambda v: brain.per_day(v)[2], reverse=True):
         _, age, views, likes = brain.per_day(v)
-        lines.append(f"| {views} | {likes} | {age:.0f} | [{v['snippet']['title'].replace('|', '-')}]"
+        sig = signals.get(v["id"], {})
+        retention = sig.get("averageViewPercentage", "-")
+        watch = sig.get("estimatedMinutesWatched", "-")
+        lines.append(f"| {views} | {likes} | {age:.0f} | {retention} | {watch} | "
+                     f"[{v['snippet']['title'].replace('|', '-')}]"
                      f"(https://youtu.be/{v['id']}) |")
     lines += ["", "## Tajurbe"]
     for video_id, changes in log.items():
@@ -267,6 +289,17 @@ def main():
                          + "; ".join(c["changes"]))
     with open(REPORT, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
+    health = manager.health_checks(os.environ)
+    manager.log_health(health)
+    errors = [] if can_edit else ["metadata edit scope missing on refresh token"]
+    manager.write_report(
+        "channel_report.md", videos=videos, signals=signals,
+        experiment_log=log,
+        trend_brief=trends.load_cache().get(
+            trends._cache_key(os.environ.get(
+                "NICHE_QUERY", "unsolved mysteries documentary")), {}),
+        health=health, errors=errors, now=today)
+    print("Channel report: channel_report.md")
     print(f"Audit: {len(videos)} long videos, fixes: {fixes}, tajurbe: {len(weak)}. {note}")
 
 
