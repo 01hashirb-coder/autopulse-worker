@@ -4,11 +4,15 @@ import requests
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
-import worker, fx
+import assets as asset_manifest
+import fxmotion
+import visuals
+import worker, fx, quality, registry, trends
 
 STATE = "shorts.json"
 NICHE = os.environ.get("NICHE_QUERY", "unsolved mysteries")
 PRIVACY = os.environ.get("PRIVACY", "private")
+TREND_BRIEF = {}
 
 
 def now():
@@ -33,7 +37,7 @@ def clean(text):
 
 
 def short_title(text):
-    return clean(text).replace("#Shorts", "").replace("#shorts", "").strip()[:90] + " #Shorts"
+    return quality.shorts_title(text)
 
 
 def owner():
@@ -59,6 +63,17 @@ def trends(yt):
     except Exception as e:
         print(f"[WARN] Trends failed: {type(e).__name__}")
         return []
+
+
+def trend_brief(public):
+    """Cached niche trend brief; {} par purana raw-trends tareeqa."""
+    global TREND_BRIEF
+    if not TREND_BRIEF:
+        TREND_BRIEF = trends.get_trend_brief(
+            NICHE,
+            fetch_fn=lambda niche: trends.fetch_trending_videos(
+                public, niche, days=7))
+    return TREND_BRIEF
 
 
 def ask(prompt):
@@ -135,9 +150,10 @@ def script(public, data):
     mature = sorted((r for r in data.values() if "views" in r
                      and now() - dt.datetime.fromisoformat(r["date"]) >= dt.timedelta(hours=24)),
                     key=lambda r: r["views"], reverse=True)
-    used = worker.history()[-50:] + [r["topic"] for r in list(data.values())[-100:]]
+    used = registry.load_topics()[-100:]
     return ask(f"""You write original English YouTube Shorts. Niche: {NICHE}
-Trending Shorts now (views per hour, title). Learn the appeal, never copy: {trends(public)}
+{trends.format_brief(trend_brief(public)) or 'Trending Shorts now: ' + str(trends(public))}
+Use only tags relevant to your exact topic; never stuff unrelated trending tags.
 Our best: {[r['title'] for r in mature[:5]]}. Our weakest: {[r['title'] for r in mature[-5:]]}.
 Never repeat these topics: {used}
 Write a 30-45 second Short, 80-110 spoken words in total, about a true story. No invented facts.
@@ -158,8 +174,11 @@ def render(beats, hook):
         timing = worker.voice(beat["narration"], idx)
         length = worker.duration(f"work/v{idx}.wav")
         words += [(w, a + offset, b + offset) for w, a, b in timing]
-        photo = fx.archive_photo(beat["photo"]) if beat.get("photo") else None
+        photo, meta = visuals.archive_photo_with_meta(beat.get("photo")) \
+            if beat.get("photo") else (None, None)
         if photo:
+            if meta:
+                asset_manifest.add_asset(worker.ASSETS, **meta)
             fx.photo_scene(idx, photo, length, i % 2 == 0)
         else:
             worker.scene_video(idx, beat["keyword"], length, used)
@@ -169,24 +188,38 @@ def render(beats, hook):
     worker.concat(videos, "work/video.mp4")
     worker.concat(audios, "work/audio.wav")
     fx.captions(words, hook)
-    music = []
-    if os.path.isdir("assets/music"):
-        music = [f"assets/music/{m}" for m in os.listdir("assets/music") if m.endswith(".mp3")]
+    bed = worker.music_bed(offset)
     inputs = ["-i", "work/video.mp4", "-i", "work/audio.wav"]
-    graph, audio = "[0:v]eq=contrast=1.08:saturation=1.12,vignette=PI/5,ass=work/subs.ass[v]", "1:a"
-    if music:
-        inputs += ["-stream_loop", "-1", "-i", random.choice(music)]
-        graph += ";[2:a]volume=0.08[m];[1:a][m]amix=inputs=2:duration=first:normalize=0[a]"
-        audio = "[a]"
-    worker.run(*inputs, "-filter_complex", graph, "-map", "[v]", "-map", audio, "-t", f"{offset:.3f}",
-               "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-c:a", "aac", "-b:a", "192k",
-               "-movflags", "+faststart", "short.mp4")
+    graph = ("[0:v]" + fxmotion.grade_filter(
+        vertical=True, captions_path=worker.captions_filter()) + "[v];")
+    if bed:
+        inputs += ["-stream_loop", "-1", "-i", bed]
+        graph += worker.audio_mix_graph()
+    else:
+        graph += worker.voice_only_graph()
+    try:
+        worker.run(*inputs, "-filter_complex", graph, "-map", "[v]",
+                   "-map", "[a]", "-t", f"{offset:.3f}", "-c:v", "libx264",
+                   "-preset", "veryfast", "-crf", "22", "-c:a", "aac",
+                   "-b:a", "192k", "-movflags", "+faststart", "short.mp4")
+    except Exception:
+        worker.run("-i", "work/video.mp4", "-i", "work/audio.wav",
+                   "-vf", fxmotion.grade_filter(
+                       vertical=True, captions_path=worker.captions_filter()),
+                   "-map", "0:v", "-map", "1:a", "-t", f"{offset:.3f}",
+                   "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
+                   "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+                   "short.mp4")
 
 
 def upload(pack):
     body = {
         "snippet": {"title": short_title(pack["title"]), "categoryId": "24",
-                    "tags": [clean(t)[:30] for t in pack["tags"][:10]],
+                    "tags": trends.recommend_tags(pack.get("tags", []),
+                    TREND_BRIEF.get("top_tags", []),
+                    topic=pack.get("topic", ""),
+                    title=pack.get("title", ""), niche=NICHE,
+                    max_tags=10, max_chars=300),
                     "description": clean(pack["description"])[:4800] + "\n\n#Shorts"},
         "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
                    "containsSyntheticMedia": True},
@@ -201,13 +234,32 @@ def main():
     os.makedirs("work", exist_ok=True)
     public = build("youtube", "v3", developerKey=os.environ["YOUTUBE_API_KEY"])
     data = load()
-    audit(public, data)
-    save(data)
-    pack = script(public, data)
+    if os.environ.get("DRY_RUN", "").lower() not in ("1", "true", "yes"):
+        audit(public, data)
+        save(data)
+    pack = None
+    for attempt in range(2):  # duplicate topic aaye to ek dafa naya try
+        candidate = script(public, data)
+        score, issues = quality.score_short(candidate, registry.load_topics())
+        print(f"   short quality: {score}/100 {issues}")
+        if not any(i.startswith("duplicate") for i in issues):
+            pack = candidate
+            break
+    if pack is None:
+        raise SystemExit("Short skipped: duplicate topic, nothing uploaded.")
+    worker.ASSETS = asset_manifest.new_manifest(pack.get("topic", ""))
     render(pack["beats"], pack["hook"])
+    asset_manifest.save_manifest(worker.ASSETS)
+    if os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes"):
+        print("[OK] Dry run: short.mp4 ready, no upload")
+        return
     video_id, title = upload(pack)
     data[video_id] = {"topic": pack["topic"], "title": title, "date": now().isoformat()}
     save(data)
+    registry.record_topic(pack["topic"], video_id, kind="short",
+                          extra={"trend": trends.snapshot(
+                              TREND_BRIEF, pack.get("tags", []),
+                              title)})
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 import datetime as dt, json, os, random, re
 from googleapiclient.discovery import build
 
+import analytics
+
 BRAIN = "brain.json"
 CHANNEL = "@caseunclosed07"  # yahan apna YouTube handle likhein, maslan "@MyChannel"
 STYLES = {
@@ -85,10 +87,16 @@ def check_own(yt, data):
         if "#Shorts" not in v["snippet"]["title"]:
             data["videos"].setdefault(v["id"], {})
     ids = list(data["videos"])[-50:]
+    signals = analytics.fetch_video_signals(ids)  # scope na ho to {}
     for v in details(yt, ids):
         score, age, views, likes = per_day(v)
-        data["videos"][v["id"]].update(score=score, age=round(age, 1), views=views, likes=likes,
-                                       title=v["snippet"]["title"])
+        row = data["videos"][v["id"]]
+        row.update(score=score, age=round(age, 1), views=views, likes=likes,
+                   title=v["snippet"]["title"])
+        if v["id"] in signals:  # retention/watch-time views se zyada sach hai
+            row["analytics"] = signals[v["id"]]
+            row["score"] = round(score + signals[v["id"]].get(
+                "signal_score", 0) / 10, 2)
 
 
 def study_market(yt, niche, data):
