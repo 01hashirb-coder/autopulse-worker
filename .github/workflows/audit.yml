@@ -2,7 +2,7 @@ name: AutoPulse Audit
 
 on:
   schedule:
-    - cron: '47 */2 * * *'
+    - cron: '47 * * * *'
   workflow_dispatch:
 
 permissions:
