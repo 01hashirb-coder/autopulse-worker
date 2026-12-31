@@ -177,6 +177,23 @@ duplicate-topic alarm) and any API/quota errors from the run.
 Health lines are printed as `[HEALTH] ...` in the workflow log.
 No external notifications are sent.
 
+## Growth & monetisation strategy
+
+See [STRATEGY.md](STRATEGY.md) for the full research, 30-day plan,
+free-API limits, paid upgrade path, rollback and morning checklist.
+In code (`strategy.py`): topics are scored for high-CPM mystery-adjacent
+angles (money crime, business collapse, tech, aviation, maritime),
+Tier-1 English appeal, advertiser-friendliness, evergreen value, visual
+availability and trend fit (`STRATEGY_WEIGHT_*`, `STRATEGY_MIN_SCORE`
+default 30 — below it a video uploads private). Packaging rules
+(title/thumbnail as one unit, max 3 thumbnail words, first-30-seconds
+promise) feed prompts and the quality gate. The auditor report shows
+monetisation pace toward 1,000 subs + 4,000 watch hours / 10M Shorts
+views (bars double for new applicants on 2027-02-01) and a free-tier
+budget guard (`BUDGET_GEMINI_CALLS_DAY`, `BUDGET_YOUTUBE_UNITS_DAY`,
+`BUDGET_PIXABAY_CALLS_DAY`) that reduces script passes/clips instead of
+failing when soft caps approach. No views or revenue are guaranteed.
+
 ## Tomorrow: frontend + TikTok/Instagram
 
 Not implemented yet — extension points are ready:
@@ -193,7 +210,7 @@ Not implemented yet — extension points are ready:
 
 ## Testing
 
-`python -m unittest discover -s tests` (43 tests: registry/dedup, quality
+`python -m unittest discover -s tests` (57 tests: registry/dedup, quality
 gate, analytics parsing, captions, clip parts, chapters/SEO, licence
 manifest, FX filter builders, trend analysis/tag relevance/cache,
 channel report/health checks) plus `python -m compileall`. CI runs both

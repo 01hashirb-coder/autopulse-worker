@@ -13,6 +13,7 @@ import fxmotion
 import quality
 import registry
 import seo
+import strategy
 import trends
 import visuals
 
@@ -156,6 +157,7 @@ def call_gemini_json(prompt, schema=None, rounds=3):
                 config = {"responseMimeType": "application/json"}
                 if schema:
                     config["responseSchema"] = schema
+                strategy.record_usage("gemini_calls", 1)
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                     headers={"x-goog-api-key": GEMINI_KEY},
@@ -214,7 +216,14 @@ Pack: {json.dumps(pack)[:24000]}"""
 
 
 def gemini_pack():
-    global PLAN
+    global PLAN, SCRIPT_PASSES
+    plan_budget = strategy.budget_plan(script_passes=SCRIPT_PASSES,
+                                       clips_per_long=clips.clips_per_long())
+    if plan_budget["mode"] != "normal":
+        print(f"[WARN] Free-tier budget {plan_budget['mode']}: "
+              f"usage {plan_budget['usage']} caps {plan_budget['caps']}; "
+              f"script passes -> {plan_budget['script_passes']}")
+        SCRIPT_PASSES = plan_budget["script_passes"]
     try:
         guidance, PLAN = brain.study(NICHE)
     except Exception as e:
@@ -226,6 +235,8 @@ Niche: {NICHE}
 What people type into YouTube search: {search_suggestions()}
 Already covered, do not repeat or re-angle these cases: {history()[-80:]}
 {guidance}
+{strategy.angle_guidance()}
+{strategy.packaging_guidance()}
 Write an 8-10 minute documentary with a fresh angle, a strong hook and real insight.
 Do not invent statistics, quotes or events.
 Retention rules: open on the most surprising true moment, with no greeting or channel intro.
@@ -271,6 +282,12 @@ scenes: 18-24 objects {{"narration": "60-80 spoken words", "keyword": "three com
         pack["tags"] = trends.recommend_tags(
             pack.get("tags", []), trend_brief().get("top_tags", []),
             topic=pack.get("topic", ""), title=pack["title"], niche=NICHE)
+        pack["_strategy"] = strategy.score_topic(
+            pack.get("topic", ""), pack["title"], pack["tags"],
+            trend_brief=trend_brief())
+        print(f"   strategy: {pack['_strategy']['total']}/100 "
+              f"({pack['_strategy']['angle']}) "
+              f"{pack['_strategy']['reasons']}")
         return pack
     raise SystemExit("Gemini failed. Nothing uploaded.")
 
@@ -407,6 +424,7 @@ def find_clips(keyword, used):
         if len(ranked) >= 8:
             break
         try:
+            strategy.record_usage("pixabay_calls", 1)
             r = requests.get("https://pixabay.com/api/videos/", timeout=30,
                              params={"key": PIXABAY_KEY, "q": q[:100], "per_page": 30, "safesearch": "true"})
             if r.status_code != 200:
@@ -778,6 +796,12 @@ def main():
     decision = quality.gate_decision(score, issues, QUALITY_GATE,
                                      QUALITY_MIN_SCORE)
     print(f"   quality gate: score {score}/100, issues {issues} -> {decision}")
+    strat = pack.get("_strategy") or {}
+    min_strategy = float(ENV.get("STRATEGY_MIN_SCORE", "30"))
+    if strat and strat.get("total", 100) < min_strategy and decision == "public":
+        print(f"[WARN] Strategy score {strat['total']} < {min_strategy}: "
+              "uploading PRIVATE (weak earning/audience fit)")
+        decision = "private"
     if decision == "skip":
         raise SystemExit("Quality gate: weak/duplicate pack skipped, "
                          "nothing uploaded.")
@@ -793,7 +817,8 @@ def main():
     if not asset_manifest.manifest_ok(ASSETS):
         print("[WARN] Asset manifest mein unknown-licence asset hai: "
               "work/assets.json check karein")
-    parts = clips.derive_clip_parts(pack, clips.clips_per_long())
+    budget = strategy.budget_plan(clips_per_long=clips.clips_per_long())
+    parts = clips.derive_clip_parts(pack, budget["clips_per_long"])
     print(f"   clip parts: {len(parts)} "
           f"(CLIPS_PER_LONG={clips.clips_per_long()})")
     if ENV.get("DRY_RUN", "").lower() in ("1", "true", "yes"):

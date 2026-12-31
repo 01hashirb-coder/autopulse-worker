@@ -4,7 +4,7 @@ import requests
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
-import analytics, brain, manager, quality, trends, worker
+import analytics, brain, manager, quality, strategy, trends, worker
 
 LOG, REPORT = "audit.json", "audit_report.md"
 MIN_AGE_DAYS = 2      # is se pehle data kam hota hai
@@ -292,8 +292,31 @@ def main():
     health = manager.health_checks(os.environ)
     manager.log_health(health)
     errors = [] if can_edit else ["metadata edit scope missing on refresh token"]
+    subs = None
+    try:
+        channel_id = videos[0]["snippet"]["channelId"] if videos else None
+        if channel_id:
+            stats = public.channels().list(
+                part="statistics", id=channel_id).execute()
+            subs = int(stats["items"][0]["statistics"]
+                       .get("subscriberCount", 0))
+    except Exception as e:
+        print(f"[WARN] Subscriber count skipped: {type(e).__name__}")
+    watch_minutes = sum(float(s.get("estimatedMinutesWatched") or 0)
+                        for s in signals.values())
+    subs_gained = sum(float(s.get("subscribersGained") or 0)
+                      for s in signals.values())
+    monetisation = strategy.monetisation_progress(
+        subscribers=subs,
+        watch_hours=(round(watch_minutes / 60, 1) if signals else None),
+        subs_per_day=(round(subs_gained / 28, 2) if signals else None),
+        watch_hours_per_day=(round(watch_minutes / 60 / 28, 2)
+                             if signals else None),
+        today=today.date())
     manager.write_report(
         "channel_report.md", videos=videos, signals=signals,
+        monetisation=monetisation,
+        budget=strategy.budget_plan(),
         experiment_log=log,
         trend_brief=trends.load_cache().get(
             trends._cache_key(os.environ.get(

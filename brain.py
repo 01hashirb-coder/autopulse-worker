@@ -2,6 +2,8 @@
 import datetime as dt, json, os, random, re
 from googleapiclient.discovery import build
 
+import strategy
+
 import analytics
 
 BRAIN = "brain.json"
@@ -145,7 +147,8 @@ def study(niche):
     market = sorted(data["market"].values(), key=lambda v: v["score"], reverse=True)[:12]
     mature = sorted((v for v in data["videos"].values() if v.get("age", 0) >= 2),
                     key=lambda v: v["score"], reverse=True)
-    text = (f"Use this title style: {plan['title']}. Hook style: {plan['hook']}. Thumbnail style: {plan['thumb']}.\n"
+    text = strategy.angle_guidance() + "\n"
+    text += (f"Use this title style: {plan['title']}. Hook style: {plan['hook']}. Thumbnail style: {plan['thumb']}.\n"
             f"Proven videos in this niche (learn the appeal, never copy): "
             f"{[(v['title'], v['views'], v['tags']) for v in market]}\n")
     if len(mature) >= 6:
