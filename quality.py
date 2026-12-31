@@ -5,6 +5,7 @@ No network, no heavy deps: safe to unit-test anywhere.
 import re
 
 import registry
+import strategy
 
 GENERIC_PREFIXES = (
     "unsolved mysteries documentary",
@@ -123,6 +124,9 @@ def score_package(pack, existing_topics=()):
     if len(pack.get("tags", [])) < 8:
         issues.append("few tags")
         score -= 4
+    pack_issues = strategy.packaging_issues(pack)
+    issues += pack_issues
+    score -= min(12, 4 * len(pack_issues))
     return max(0, min(100, score)), issues
 
 
