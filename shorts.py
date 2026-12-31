@@ -7,7 +7,7 @@ from google.oauth2.credentials import Credentials
 import assets as asset_manifest
 import fxmotion
 import visuals
-import mood, seo, shift, viral
+import mood, seo, shift, uploads, viral
 import worker, fx, quality, registry, trends
 
 STATE = "shorts.json"
@@ -269,7 +269,15 @@ def main():
     if os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes"):
         print("[OK] Dry run: short.mp4 ready, no upload")
         return
-    video_id, title = upload(pack)
+    try:
+        video_id, title = upload(pack)
+        uploads.record_status("short", "uploaded", detail=video_id)
+    except Exception as e:
+        error_class = uploads.classify_error(e)
+        print(f"[WARN] Short upload failed ({error_class}): {e}")
+        print(f"   Next step: {uploads.NEXT_STEPS[error_class]}")
+        uploads.record_status("short", "failed", error_class, str(e))
+        return
     data[video_id] = {"topic": pack["topic"], "title": title, "date": now().isoformat()}
     save(data)
     registry.record_topic(pack["topic"], video_id, kind="short",
