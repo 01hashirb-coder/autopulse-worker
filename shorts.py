@@ -48,7 +48,7 @@ def owner():
     return build("youtube", "v3", credentials=creds)
 
 
-def trends(yt):
+def trending_titles(yt):
     """Pichle 3 din ke Shorts, views per hour ke hisaab se."""
     try:
         since = (now() - dt.timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -153,7 +153,7 @@ def script(public, data):
                     key=lambda r: r["views"], reverse=True)
     used = registry.load_topics()[-100:]
     return ask(f"""You write original English YouTube Shorts. Niche: {NICHE}
-{trends.format_brief(trend_brief(public)) or 'Trending Shorts now: ' + str(trends(public))}
+{trends.format_brief(trend_brief(public)) or 'Trending Shorts now: ' + str(trending_titles(public))}
 Use only tags relevant to your exact topic; never stuff unrelated trending tags.
 Our best: {[r['title'] for r in mature[:5]]}. Our weakest: {[r['title'] for r in mature[-5:]]}.
 Never repeat these topics: {used}
