@@ -11,6 +11,7 @@ import json
 import os
 
 import registry
+import strategy
 
 REQUIRED_SECRETS = (
     "YOUTUBE_API_KEY", "GEMINI_API_KEY", "PIXABAY_API_KEY",
@@ -19,7 +20,7 @@ REQUIRED_SECRETS = (
 
 STATE_FILES = (
     "registry.json", "brain.json", "audit.json", "shorts.json",
-    "used_topics.json", "trend_cache.json", "pinned_comments.json",
+    "used_topics.json", "trend_cache.json", "pinned_comments.json", "budget_ledger.json",
 )
 
 WORKFLOWS = (
@@ -103,7 +104,8 @@ def _video_row(video):
 
 
 def daily_report(videos=(), signals=None, experiment_log=None,
-                 trend_brief=None, health=None, errors=(), now=None):
+                 trend_brief=None, health=None, errors=(), now=None,
+                 monetisation=None, budget=None):
     """Pure: build the channel_report.md markdown."""
     now = now or dt.datetime.now(dt.timezone.utc)
     signals = signals or {}
@@ -144,6 +146,14 @@ def daily_report(videos=(), signals=None, experiment_log=None,
     else:
         lines.append("- No videos tracked yet.")
 
+    lines += strategy.format_monetisation(monetisation)
+    if budget:
+        lines += ["", "## Free-tier budget today",
+                  f"- Mode: {budget.get('mode')} "
+                  f"(script passes {budget.get('script_passes')}, "
+                  f"clips/long {budget.get('clips_per_long')})",
+                  f"- Usage (estimates): {budget.get('usage')} "
+                  f"of soft caps {budget.get('caps')}"]
     lines += ["", "## Experiments running"]
     running = []
     for video_id, changes in (experiment_log or {}).items():
