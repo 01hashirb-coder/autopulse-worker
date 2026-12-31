@@ -18,6 +18,6 @@
 | 0 | 0 | 1 | - | - | [unsolved mysteries documentary: The Hinterkaifeck Murders](https://youtu.be/QctiYKgcofU) |
 
 ## 30-minute recheck (saari videos)
-- Total 25 (12 long, 13 shorts); weak mature 9; avg 1.54 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+- Total 25 (12 long, 13 shorts); weak mature 15; avg 1.42 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
 
 ## Tajurbe
