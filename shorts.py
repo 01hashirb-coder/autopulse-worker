@@ -277,6 +277,7 @@ def main():
         print(f"[WARN] Short upload failed ({error_class}): {e}")
         print(f"   Next step: {uploads.NEXT_STEPS[error_class]}")
         uploads.record_status("short", "failed", error_class, str(e))
+        uploads.cleanup_tracked({"shorts.json"})
         return
     data[video_id] = {"topic": pack["topic"], "title": title, "date": now().isoformat()}
     save(data)
@@ -284,6 +285,7 @@ def main():
                           extra={"trend": trends.snapshot(
                               TREND_BRIEF, pack.get("tags", []),
                               title)})
+    uploads.cleanup_tracked({"shorts.json"})
 
 
 if __name__ == "__main__":

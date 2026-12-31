@@ -1050,6 +1050,7 @@ def main():
         uploads.record_status("long", "failed", error_class, str(e))
         if not uploads.should_try_shorts(error_class):
             asset_manifest.save_manifest(ASSETS)
+            uploads.cleanup_tracked({"used_topics.json", "brain.json"})
             return
         print("5) Long ruk gayi, standalone Shorts try kar rahe hain",
               flush=True)
@@ -1067,6 +1068,7 @@ def main():
             print(f"[WARN] Clip part {spec['part']} failed: "
                   f"{type(e).__name__}: {e}")
     asset_manifest.save_manifest(ASSETS)
+    uploads.cleanup_tracked({"used_topics.json", "brain.json"})
 
 
 if __name__ == "__main__":
