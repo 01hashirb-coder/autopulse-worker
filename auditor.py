@@ -405,6 +405,7 @@ def main():
         health=health, errors=errors, now=today, recheck=recheck)
     print("Channel report: channel_report.md")
     print(f"Audit: {len(videos)} long videos, fixes: {fixes}, tajurbe: {len(weak)}. {note}")
+    uploads.cleanup_tracked({"audit.json", "audit_report.md"})
 
 
 if __name__ == "__main__":

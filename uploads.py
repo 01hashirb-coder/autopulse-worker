@@ -7,6 +7,7 @@ taake audit report mein saaf nazar aaye.
 import datetime as dt
 import json
 import os
+import subprocess
 
 BRAIN = "brain.json"
 
@@ -82,3 +83,23 @@ def last_status():
             return json.load(f).get("last_run") or {}
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
+
+
+def cleanup_tracked(keep):
+    """Live workflow sirf chand state files commit karta hai. Baqi tracked
+    files mein unstaged changes reh jayein to git pull --rebase fail ho jata
+    hai (Save state error). Is liye run ke aakhir mein woh changes wapas
+    kar do jo workflow commit nahi karega."""
+    try:
+        out = subprocess.run(["git", "diff", "--name-only"],
+                             capture_output=True, text=True, timeout=30)
+        changed = [x.strip() for x in out.stdout.splitlines() if x.strip()]
+        restore = [x for x in changed if x not in keep]
+        if restore:
+            subprocess.run(["git", "checkout", "--"] + restore,
+                           capture_output=True, text=True, timeout=30)
+            print(f"   cleanup: unstaged tracked changes restored: {restore}")
+        return restore
+    except Exception as e:
+        print(f"[WARN] cleanup failed: {type(e).__name__}")
+        return []
