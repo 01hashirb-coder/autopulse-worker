@@ -7,7 +7,7 @@ import requests
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
-import analytics, brain, manager, quality, strategy, trends, viral, worker
+import analytics, brain, manager, quality, strategy, trends, uploads, viral, worker
 
 LOG, REPORT = "audit.json", "audit_report.md"
 MIN_AGE_DAYS = 2      # is se pehle data kam hota hai
@@ -349,6 +349,14 @@ def main():
         lines.append(f"| {views} | {likes} | {age:.0f} | {retention} | {watch} | "
                      f"[{v['snippet']['title'].replace('|', '-')}]"
                      f"(https://youtu.be/{v['id']}) |")
+    last = uploads.last_status()
+    if last:
+        lines += ["", "## Aakhri upload status",
+                  f"- {last.get('kind')} {last.get('status')}"
+                  + (f" ({last.get('error_class')})" if last.get("error_class") else "")
+                  + f" — {last.get('at', '')[:16]} UTC"]
+        if last.get("next_step"):
+            lines.append(f"- Next step: {last['next_step']}")
     lines += ["", "## 30-minute recheck (saari videos)",
               f"- Total {recheck['total']} ({recheck['long']} long, "
               f"{recheck['shorts']} shorts); weak mature "

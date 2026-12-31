@@ -17,6 +17,7 @@ import seo
 import shift
 import strategy
 import trends
+import uploads
 import viral
 import visuals
 
@@ -923,11 +924,15 @@ def thumbnail(text, prompt, keyword="mystery"):
 
 
 # ---------- 7. Upload ----------
-def upload(pack):
+def yt_client():
     creds = Credentials(None, refresh_token=ENV["YT_REFRESH_TOKEN"],
                         token_uri="https://oauth2.googleapis.com/token",
                         client_id=ENV["YT_CLIENT_ID"], client_secret=ENV["YT_CLIENT_SECRET"])
-    yt = build("youtube", "v3", credentials=creds)
+    return build("youtube", "v3", credentials=creds)
+
+
+def upload(pack):
+    yt = yt_client()
     tags, size = [], 0
     for t in pack["tags"]:
         t = t.replace("<", "").replace(">", "").strip()
@@ -1035,7 +1040,21 @@ def main():
               f"{len(parts)} clip parts ready, no upload")
         return
     print("4) Upload", flush=True)
-    yt, video_id = upload(pack)
+    try:
+        yt, video_id = upload(pack)
+        uploads.record_status("long", "uploaded", detail=video_id)
+    except Exception as e:
+        error_class = uploads.classify_error(e)
+        print(f"[WARN] Long upload failed ({error_class}): {e}")
+        print(f"   Next step: {uploads.NEXT_STEPS[error_class]}")
+        uploads.record_status("long", "failed", error_class, str(e))
+        if not uploads.should_try_shorts(error_class):
+            asset_manifest.save_manifest(ASSETS)
+            return
+        print("5) Long ruk gayi, standalone Shorts try kar rahe hain",
+              flush=True)
+        yt = yt_client()
+        video_id = ""
     print("5) Clip parts (Shorts)", flush=True)
     used_clips = set()
     for spec in parts:  # ek part fail ho to baqi + long run kamyab rahe
