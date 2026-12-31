@@ -192,3 +192,19 @@ February bar doubles.
 6. Rotate the exposed Pixabay key; re-issue refresh token with
    `yt-analytics.readonly` for retention learning.
 7. Go public on schedule; check first public run's gate/strategy logs.
+
+
+## Phase 5 additions
+
+- Impressions are earned by packaging x demand: every pack now logs
+  an impression proxy (title curiosity, thumbnail readability, trend
+  demand signal) and viral blockers (weak hook, no open loop, generic
+  or repeated footage, thumbnail/title mismatch) before publish.
+- Content shifts automatically when a cluster stops earning views:
+  3-4 mature weak videos trigger a move to the next high-CPM cluster
+  with cooldown and history in `content_shift.json`.
+- Deliberately NOT done, for policy reasons: deleting/re-uploading
+  videos to chase response (reused/spam risk), hashtag/keyword
+  stuffing (YouTube ignores excess hashtags and irrelevant tags hurt
+  discovery), and scraping YouTube Audio Library (no API download;
+  mood beds are procedural or owner-licensed instead).

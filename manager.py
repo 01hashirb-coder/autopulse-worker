@@ -20,7 +20,8 @@ REQUIRED_SECRETS = (
 
 STATE_FILES = (
     "registry.json", "brain.json", "audit.json", "shorts.json",
-    "used_topics.json", "trend_cache.json", "pinned_comments.json", "budget_ledger.json",
+    "used_topics.json", "trend_cache.json", "pinned_comments.json",
+    "budget_ledger.json", "content_shift.json",
 )
 
 WORKFLOWS = (
@@ -105,7 +106,7 @@ def _video_row(video):
 
 def daily_report(videos=(), signals=None, experiment_log=None,
                  trend_brief=None, health=None, errors=(), now=None,
-                 monetisation=None, budget=None):
+                 monetisation=None, budget=None, recheck=None):
     """Pure: build the channel_report.md markdown."""
     now = now or dt.datetime.now(dt.timezone.utc)
     signals = signals or {}
@@ -154,6 +155,24 @@ def daily_report(videos=(), signals=None, experiment_log=None,
                   f"clips/long {budget.get('clips_per_long')})",
                   f"- Usage (estimates): {budget.get('usage')} "
                   f"of soft caps {budget.get('caps')}"]
+    if recheck:
+        lines += ["", "## 30-minute recheck (all videos)",
+                  f"- {recheck.get('total', 0)} videos "
+                  f"({recheck.get('long', 0)} long, "
+                  f"{recheck.get('shorts', 0)} shorts); "
+                  f"{recheck.get('weak_mature', 0)} weak mature; "
+                  f"avg {recheck.get('avg_views_per_day', 0)} views/day",
+                  "- Packaging experiments are data-gated, one variable "
+                  "at a time. Videos are never deleted/re-uploaded to "
+                  "chase response (reused/spam policy risk)."]
+        proxies = [r.get("impression_proxy") for r in recheck.get("rows", [])
+                   if r.get("impression_proxy") is not None]
+        if proxies:
+            lines.append(
+                f"- Impression proxy (packaging/demand estimate, not "
+                f"real impressions): avg "
+                f"{sum(proxies) / len(proxies):.0f}/100 across "
+                f"{len(proxies)} videos")
     lines += ["", "## Experiments running"]
     running = []
     for video_id, changes in (experiment_log or {}).items():

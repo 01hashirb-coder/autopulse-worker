@@ -6,6 +6,7 @@ import re
 
 import registry
 import strategy
+import viral
 
 GENERIC_PREFIXES = (
     "unsolved mysteries documentary",
@@ -127,6 +128,12 @@ def score_package(pack, existing_topics=()):
     pack_issues = strategy.packaging_issues(pack)
     issues += pack_issues
     score -= min(12, 4 * len(pack_issues))
+    # Phase 5 viral-blocker check: hook/suspense/payoff + impressions.
+    blockers = viral.viral_blockers(pack, pack.get("_trend_brief"))
+    for blocker in blockers["blockers"]:
+        issues.append("viral blocker: " + blocker["message"])
+    score -= min(24, sum(10 if b["severity"] == "high" else 5
+                         for b in blockers["blockers"]))
     return max(0, min(100, score)), issues
 
 

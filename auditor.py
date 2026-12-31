@@ -1,10 +1,13 @@
-"""Har ghante: tamam long videos check, kami foran theek, kamzor video par ek waqt mein ek tajurba."""
+"""Har 30 minute: channel ki SAARI videos recheck (health, views pace,
+packaging). SEO/title/thumbnail tajurba sirf data-gated, ek waqt mein
+ek cheez. Delete/re-upload/republish kabhi nahi: reused/spam policy
+risk hai, response packaging experiments se badhaya jata hai."""
 import datetime as dt, json, os, re, statistics, time
 import requests
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
-import analytics, brain, manager, quality, strategy, trends, worker
+import analytics, brain, manager, quality, strategy, trends, viral, worker
 
 LOG, REPORT = "audit.json", "audit_report.md"
 MIN_AGE_DAYS = 2      # is se pehle data kam hota hai
@@ -65,6 +68,58 @@ def long_videos(public):
                                        id=",".join(ids[i:i + 50])).execute()["items"]
     return [v for v in videos if seconds(v["contentDetails"].get("duration")) > 180
             and v["status"]["privacyStatus"] == "public"]
+
+def all_videos(public):
+    """Channel ki SAARI public videos (long + Shorts), recheck ke liye."""
+    channel = brain.find_channel(public)
+    if not channel:
+        return []
+    playlist = channel["contentDetails"]["relatedPlaylists"]["uploads"]
+    ids, page = [], None
+    while True:
+        res = public.playlistItems().list(
+            part="contentDetails", playlistId=playlist,
+            maxResults=50, pageToken=page).execute()
+        ids += [i["contentDetails"]["videoId"] for i in res["items"]]
+        page = res.get("nextPageToken")
+        if not page:
+            break
+    videos = []
+    for i in range(0, len(ids), 50):
+        videos += public.videos().list(
+            part="snippet,statistics,contentDetails,status",
+            id=",".join(ids[i:i + 50])).execute()["items"]
+    return [v for v in videos
+            if v["status"]["privacyStatus"] == "public"]
+
+
+def is_short(video):
+    return seconds(video["contentDetails"].get("duration")) <= 180
+
+
+def recheck_summary(videos):
+    """30-min recheck ka khulasa: pace + packaging kamzoriyan. Pure-ish."""
+    rows = []
+    for v in videos or []:
+        score, age, views, _likes = brain.per_day(v)
+        rows.append({"id": v["id"], "title": v["snippet"]["title"],
+                     "views": views, "age_days": round(age, 1),
+                     "views_per_day": round(views / max(age, 0.25), 2),
+                     "short": is_short(v),
+                     "impression_proxy": viral.impression_proxy({
+                         "title": v["snippet"]["title"],
+                         "topic": v["snippet"]["title"],
+                         "thumb_text": ""})["score"]})
+    weak = [r for r in rows if r["age_days"] >= 2
+            and r["views_per_day"] < 5]
+    return {"total": len(rows),
+            "long": sum(1 for r in rows if not r["short"]),
+            "shorts": sum(1 for r in rows if r["short"]),
+            "weak_mature": len(weak),
+            "avg_views_per_day": round(
+                sum(r["views_per_day"] for r in rows) / len(rows), 2)
+            if rows else 0,
+            "rows": rows}
 
 
 def competitors(public, subject):
@@ -245,9 +300,12 @@ def pick_weak(videos, log, today):
     for v in mature:
         score, age, views, _likes = brain.per_day(v)
         changes = log.get(v["id"], [])
-        rested = not changes or (today - dt.datetime.fromisoformat(changes[-1]["date"])).days >= WAIT_DAYS
-        enough_data = views >= MIN_VIEWS or age >= WAIT_DAYS
-        if score < median and len(changes) < MAX_CHANGES and rested and enough_data:
+        since = ((today - dt.datetime.fromisoformat(
+            changes[-1]["date"])).days if changes else None)
+        decision = viral.experiment_decision(
+            age, views, score, median, changes_count=len(changes),
+            days_since_change=since)
+        if decision["act"]:
             weak.append((len(changes), score, v["id"], v))
     weak.sort(key=lambda x: x[:3])
     return [x[3] for x in weak][:max(min(PER_DAY - used, 1), 0)]
@@ -256,6 +314,15 @@ def pick_weak(videos, log, today):
 def main():
     public = build("youtube", "v3", developerKey=os.environ["YOUTUBE_API_KEY"])
     videos = long_videos(public)
+    try:
+        recheck = recheck_summary(all_videos(public))
+    except Exception as e:
+        print(f"[WARN] Full recheck skipped: {type(e).__name__}")
+        recheck = recheck_summary(videos)
+    print(f"Recheck: {recheck['total']} videos "
+          f"({recheck['long']} long, {recheck['shorts']} shorts), "
+          f"{recheck['weak_mature']} weak mature, "
+          f"avg {recheck['avg_views_per_day']} views/day")
     log, today = load_log(), brain.now()
     yt, can_edit = owner_client()
     fixes = hygiene(yt, public, videos) if can_edit else []
@@ -282,6 +349,12 @@ def main():
         lines.append(f"| {views} | {likes} | {age:.0f} | {retention} | {watch} | "
                      f"[{v['snippet']['title'].replace('|', '-')}]"
                      f"(https://youtu.be/{v['id']}) |")
+    lines += ["", "## 30-minute recheck (saari videos)",
+              f"- Total {recheck['total']} ({recheck['long']} long, "
+              f"{recheck['shorts']} shorts); weak mature "
+              f"{recheck['weak_mature']}; avg "
+              f"{recheck['avg_views_per_day']} views/day. "
+              "Experiments data-gated hain; delete/re-upload kabhi nahi."]
     lines += ["", "## Tajurbe"]
     for video_id, changes in log.items():
         for c in changes:
@@ -321,7 +394,7 @@ def main():
         trend_brief=trends.load_cache().get(
             trends._cache_key(os.environ.get(
                 "NICHE_QUERY", "unsolved mysteries documentary")), {}),
-        health=health, errors=errors, now=today)
+        health=health, errors=errors, now=today, recheck=recheck)
     print("Channel report: channel_report.md")
     print(f"Audit: {len(videos)} long videos, fixes: {fixes}, tajurbe: {len(weak)}. {note}")
 

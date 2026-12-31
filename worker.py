@@ -10,11 +10,14 @@ import brain
 import captions as caption_mod
 import clips
 import fxmotion
+import mood
 import quality
 import registry
 import seo
+import shift
 import strategy
 import trends
+import viral
 import visuals
 
 ENV = os.environ
@@ -31,6 +34,8 @@ QUALITY_MIN_SCORE = int(ENV.get("QUALITY_MIN_SCORE", "60"))
 PLAN = {}  # brain ka chuna hua style plan, upload ke baad record hota hai
 TREND_BRIEF = {}  # is run ka trend snapshot, registry mein record hota hai
 ASSETS = asset_manifest.new_manifest()  # copyright/license manifest
+MOOD = "suspense"  # is video ka music mood
+SHIFT = {}  # content-shift decision is run ke liye
 HISTORY = "used_topics.json"
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 W, H, FPS = 1920, 1080, 30
@@ -136,7 +141,8 @@ def pack_schema():
     texts = {"type": "ARRAY", "items": text}
     return obj({"topic": text, "title": text, "thumb_text": text,
                 "thumb_prompt": text, "thumb_keyword": text,
-                "description": text, "short_title": text,
+                "description": text, "hook": text, "mood": text,
+                "short_title": text,
                 "short_keyword": text, "short_script": text,
                 "tags": texts, "hashtags": texts, "sources": texts,
                 "pinned_comment": text,
@@ -191,7 +197,7 @@ Review this YouTube video pack and return a REVISED version in the same JSON sha
 Known quality issues (score {score}/100): {issues}
 Rules: remove or soften any unverifiable claim, statistic, quote or date;
 never invent facts. Strengthen the first scene hook (concrete strange true
-detail in the first sentence, no greeting). Add an open loop every 3-4 scenes.
+detail in the first sentence, no greeting). Add an open loop every 3-4 scenes. Suspense structure is mandatory: spoken hook + on-screen hook text in scene 1, an open question in the first 15 seconds, a mid-video re-hook, and the payoff/evidence beat near the end. Never make the ending predictable early. Keep hook (3-6 on-screen words) and mood (one of suspense, dramatic, dark, tense, calm, investigative, hopeful) fields.
 Cut cliche phrases. Title: specific, curiosity, truthful, max 60 chars, never
 start with a generic prefix like "Unsolved Mysteries Documentary:".
 thumb_text: 2-4 words that add to the title. Keep topic the same.
@@ -215,8 +221,31 @@ Pack: {json.dumps(pack)[:24000]}"""
     return pack
 
 
+def content_shift():
+    """Recent mature videos weak hon to cluster shift karo (cooldown ke saath)."""
+    global SHIFT
+    if SHIFT:
+        return SHIFT
+    try:
+        data = brain.load()
+        videos = [{"views": v.get("views", 0), "age_days": v.get("age", 0),
+                   "cluster": (v.get("plan") or {}).get("cluster"),
+                   "published_at": v.get("published_at", "")}
+                  for v in data.get("videos", {}).values()]
+        state = shift.load_state()
+        SHIFT = shift.decide_shift(videos, state)
+        shift.save_state(shift.apply_shift(state, SHIFT))
+        print(f"   content shift: {SHIFT['from']} -> {SHIFT['to']} "
+              f"({SHIFT['reason']})")
+    except Exception as e:
+        print(f"[WARN] Content shift skipped: {type(e).__name__}")
+        SHIFT = {"shift": False, "to": shift.DEFAULT_CLUSTER,
+                 "reason": "unavailable"}
+    return SHIFT
+
+
 def gemini_pack():
-    global PLAN, SCRIPT_PASSES
+    global PLAN, SCRIPT_PASSES, MOOD
     plan_budget = strategy.budget_plan(script_passes=SCRIPT_PASSES,
                                        clips_per_long=clips.clips_per_long())
     if plan_budget["mode"] != "normal":
@@ -236,11 +265,16 @@ What people type into YouTube search: {search_suggestions()}
 Already covered, do not repeat or re-angle these cases: {history()[-80:]}
 {guidance}
 {strategy.angle_guidance()}
+{shift.guidance(decision=content_shift())}
 {strategy.packaging_guidance()}
 Write an 8-10 minute documentary with a fresh angle, a strong hook and real insight.
 Do not invent statistics, quotes or events.
-Retention rules: open on the most surprising true moment, with no greeting or channel intro.
-Raise a question in the first 15 seconds and answer it near the end. Re-hook the viewer every 3-4 scenes.
+Retention rules: HOOK FIRST. Scene 1 opens mid-action on the most surprising
+true moment (concrete number/object/place), no greeting or channel intro, and
+hook is 3-6 on-screen words. Raise an open question in the first 15 seconds,
+withhold the answer, re-hook at the midpoint with new evidence, and pay off
+near the end. Suspense throughout: never state the ending early, never make
+the next scene predictable, every scene ends pulling into the next.
 End with a specific question for the comments and a short invitation to subscribe.
 The title must create curiosity and stay truthful.
 SEO rules: pick a specific well-known subject people already search for. Choose one primary search phrase,
@@ -254,7 +288,7 @@ for concrete filmable things that match that narration, most specific first
 (example: "vintage airplane cockpit, stormy ocean, radar screen"). No names, no abstract words.
 Return JSON with keys:
 topic, title (max 90 chars), thumb_text (2-4 words), thumb_keyword, thumb_prompt (cinematic, no text),
-description (150-250 words), tags (15 strings), hashtags (5 strings),
+description (150-250 words: detail first, primary search phrase in first sentence), hook (3-6 on-screen words), mood (one of suspense, dramatic, dark, tense, calm, investigative, hopeful), tags (15 relevant strings), hashtags (8 relevant strings),
 short_title (max 70 chars), short_keyword (three comma-separated stock footage searches),
 short_script: 80-100 spoken words for a vertical Short about the most gripping moment of this story;
 start mid-action, stay truthful, end by saying the full story is on the channel
@@ -277,6 +311,17 @@ scenes: 18-24 objects {{"narration": "60-80 spoken words", "keyword": "three com
         print(f"   draft script, {words} words")
         pack = review_pack(pack)
         pack["title"] = quality.clean_title(pack.get("title", ""))
+        pack["_trend_brief"] = trend_brief()
+        MOOD = mood.select_mood(
+            " ".join(s.get("narration", "") for s in pack.get("scenes", [])),
+            topic=pack.get("topic", ""), title=pack["title"],
+            env={**ENV, "MUSIC_MOOD": pack.get("mood", "")}
+            if pack.get("mood") in mood.MOODS else ENV)
+        pack["_mood"] = MOOD
+        pack["_cluster"] = content_shift().get("to")
+        if PLAN is not None:
+            PLAN = {**PLAN, "cluster": pack["_cluster"], "mood": MOOD}
+        print(f"   mood: {MOOD}, cluster: {pack['_cluster']}")
         pack["hashtags"] = [h.lstrip("#") for h in
                             quality.clean_hashtags(pack.get("hashtags", []))]
         pack["tags"] = trends.recommend_tags(
@@ -356,46 +401,49 @@ def voice(text, idx):
     raise SystemExit("TTS failed")
 
 
-def music_bed(seconds):
-    """Licensed asset ho to woh, warna copyright-safe procedural ambience."""
+def music_bed(seconds, mood_name=None):
+    """Mood-matched copyright-free bed.
+
+    Owner-licensed assets/music wins (file named after the mood first);
+    otherwise a procedural ffmpeg mood bed is generated. YouTube Audio
+    Library has no API download and is never scraped.
+    """
     if ENV.get("BACKGROUND_MUSIC", "on").lower() == "off":
         return None
+    mood_name = mood_name or MOOD
     if os.path.isdir("assets/music"):
         tracks = [f"assets/music/{m}" for m in os.listdir("assets/music")
                   if m.lower().endswith((".mp3", ".wav", ".m4a"))]
         if tracks:
-            track = random.choice(tracks)
+            matching = [x for x in tracks
+                        if mood_name in os.path.basename(x).lower()]
+            track = random.choice(matching or tracks)
             asset_manifest.add_asset(
                 ASSETS, "music", "assets/music (owner-supplied)",
                 "owner-licensed", identifier=os.path.basename(track))
+            print(f"   music: licensed asset {os.path.basename(track)} "
+                  f"(mood {mood_name})")
             return track
     bed = "work/ambient.wav"
-    try:  # dark room tone: filtered pink noise + slow swell, koi copyright nahi
-        run("-f", "lavfi", "-i",
-            f"anoisesrc=color=pink:duration={seconds + 2:.1f}:sample_rate=48000",
-            "-af", "lowpass=f=220,volume=0.5,tremolo=f=0.08:d=0.6,"
-                   f"afade=t=in:st=0:d=3,afade=t=out:st={max(seconds - 3, 0):.1f}:d=3",
-            "-ac", "2", bed)
-        asset_manifest.add_asset(ASSETS, "music", "ffmpeg procedural ambience",
-                                 "procedural", identifier="ambient.wav")
+    try:
+        run(*mood.bed_command(mood_name, seconds, bed))
+        asset_manifest.add_asset(
+            ASSETS, "music", f"ffmpeg procedural {mood_name} bed",
+            "procedural", identifier=f"ambient-{mood_name}.wav")
+        print(f"   music: procedural {mood_name} bed (copyright-free)")
         return bed
     except Exception as e:
-        print(f"[WARN] Ambient bed failed: {type(e).__name__}")
+        print(f"[WARN] Mood bed failed: {type(e).__name__}")
         return None
 
 
 def audio_mix_graph(voice_label="1:a", music_label="2:a"):
-    """Voice ke neeche music duck + loudness normalize (-14 LUFS)."""
-    return (f"[{voice_label}]asplit=2[voice][key];"
-            f"[{music_label}]volume=0.16[bed];"
-            "[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=80:"
-            "release=600[ducked];"
-            "[voice][ducked]amix=inputs=2:duration=first:normalize=0,"
-            "loudnorm=I=-14:TP=-1.5:LRA=11[a]")
+    """Enhanced voice + ducked mood bed + -14 LUFS (see mood.py)."""
+    return mood.mix_graph(voice_label, music_label, ENV)
 
 
 def voice_only_graph(voice_label="1:a"):
-    return f"[{voice_label}]loudnorm=I=-14:TP=-1.5:LRA=11[a]"
+    return mood.voice_only_graph(voice_label, ENV)
 
 
 def ts(sec):
@@ -417,35 +465,82 @@ def captions_filter():
 
 
 # ---------- 4. Stock footage ----------
-def find_clips(keyword, used):
-    ranked = []
-    queries = [q.strip() for q in keyword.split(",") if q.strip()] + ["dark mystery"]
-    for order, q in enumerate(queries):
-        if len(ranked) >= 8:
+def find_clips(keyword, used, narration="", heading=""):
+    """Sirf relevant clips. Generic filler pehle resort nahi hai.
+
+    Har hit ko viral.clip_relevance se score kiya jata hai; threshold
+    se neeche wali clips reject hoti hain. Queries concrete se shuru
+    hoti hain (viral.better_queries); "dark mystery" jaisi generic
+    search sirf tab jab CLIP_GENERIC_FALLBACK=on ho.
+    """
+    accepted_all, seen = [], set()
+    queries = viral.better_queries(keyword, narration, heading)
+    if ENV.get("CLIP_GENERIC_FALLBACK", "off").lower() == "on":
+        queries = queries + ["dark mystery"]
+    for q in queries:
+        if len(accepted_all) >= 8:
             break
         try:
             strategy.record_usage("pixabay_calls", 1)
             r = requests.get("https://pixabay.com/api/videos/", timeout=30,
-                             params={"key": PIXABAY_KEY, "q": q[:100], "per_page": 30, "safesearch": "true"})
+                             params={"key": PIXABAY_KEY, "q": q[:100],
+                                     "per_page": 30, "safesearch": "true"})
             if r.status_code != 200:
                 print(f"[WARN] Pixabay HTTP {r.status_code}: {r.text[:200]}")
                 time.sleep(5)
                 continue
-            words = set(q.lower().split())
-            for pos, h in enumerate(r.json()["hits"]):
-                if h["id"] in used or any(h["id"] == x[1]["id"] for x in ranked):
-                    continue
-                match = sum(w in h.get("tags", "").lower() for w in words) / len(words)
-                ranked.append(((order, -match, pos), h))
+            hits = [h for h in r.json().get("hits", [])
+                    if h.get("id") not in seen]
+            seen.update(h.get("id") for h in hits)
+            accepted, rejected = viral.rank_clips(q, hits, used)
+            if rejected:
+                print(f"   clips '{q}': {len(accepted)} relevant, "
+                      f"{len(rejected)} rejected (best rejected "
+                      f"{rejected[0]['_relevance']}/100)")
+            accepted_all += accepted
         except Exception as e:
             print(f"[WARN] Pixabay: {type(e).__name__}")
-    ranked.sort(key=lambda x: x[0])
-    return [h for _, h in ranked]
+    accepted_all.sort(key=lambda h: h["_relevance"], reverse=True)
+    return accepted_all
 
 
-def scene_video(idx, keyword, seconds, used):
+def fallback_visual(idx, heading, seconds):
+    """Relevant clip na mile to irrelevant filler ki bajaye apni visual:
+    dark gradient + chapter heading (map/timeline style card)."""
+    img = Image.new("RGB", (W, H), (10, 12, 20))
+    draw = ImageDraw.Draw(img)
+    for y in range(H):  # vertical gradient
+        shade = int(10 + 26 * y / max(H, 1))
+        draw.line([(0, y), (W, y)], fill=(shade // 2, shade // 2, shade + 8))
+    text = (heading or "The Evidence").upper()
+    lines = textwrap.wrap(text, 18)[:3]
+    size = 92 if W > H else 76
+    font = ImageFont.truetype(FONT, size)
+    y = H // 2 - size * len(lines) // 2
+    for line in lines:
+        width = draw.textlength(line, font)
+        draw.text(((W - width) / 2, y), line, font=font,
+                  fill=(255, 225, 0), stroke_width=5, stroke_fill="black")
+        y += int(size * 1.2)
+    path = f"work/i{idx}.png"
+    img.save(path)
+    asset_manifest.add_asset(ASSETS, "visual", "generated chapter card",
+                             "procedural", identifier=text)
+    filt = fxmotion.still_filter(W, H, seconds, fxmotion.fx_level(),
+                                 zoom_in=True, fps=FPS)
+    try:
+        run("-i", path, "-vf", filt, "-c:v", "libx264", "-preset",
+            "veryfast", "-crf", "23", f"work/s{idx}.mp4")
+    except Exception:
+        run("-i", path, "-vf",
+            fxmotion.still_filter(W, H, seconds, "off", True, FPS),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+            f"work/s{idx}.mp4")
+
+
+def scene_video(idx, keyword, seconds, used, narration="", heading="", photo_query=""):
     parts, left = [], seconds
-    for hit in find_clips(keyword, used):
+    for hit in find_clips(keyword, used, narration, heading):
         if left <= 0.05:
             break
         try:
@@ -478,7 +573,20 @@ def scene_video(idx, keyword, seconds, used):
         except Exception as e:
             print(f"[WARN] Clip skipped: {type(e).__name__}")
     if not parts:
-        raise SystemExit(f"No footage for '{keyword}'. Check PIXABAY_API_KEY.")
+        # Irrelevant clip lagane se behtar: asal photo, warna apni
+        # chapter-card visual. Video phir bhi banti hai, filler nahi.
+        print(f"[WARN] No relevant clip for '{keyword}': "
+              "using archive photo / chapter card instead")
+        photo, meta = visuals.archive_photo_with_meta(
+            photo_query or heading) if (photo_query or heading) else (None, None)
+        if photo:
+            if meta:
+                asset_manifest.add_asset(ASSETS, **meta)
+            visuals.photo_scene(run, idx, photo, seconds, W, H,
+                                zoom_in=True)
+        else:
+            fallback_visual(idx, heading or keyword, seconds)
+        return
     i = 0
     while left > 0.05:  # footage kam ho to wahi clip naye crop/zoom ke saath
         clip = parts[i % len(parts)]
@@ -506,7 +614,7 @@ def concat(files, out, seconds=None):
 
 
 # ---------- 5. Render ----------
-def render(scenes, hook=None):
+def render(scenes, hook=None, mood_name=None):
     words, used, videos, audios, offset = [], set(), [], [], 0.0
     for i, s in enumerate(scenes):
         print(f"   scene {i + 1}/{len(scenes)}", flush=True)
@@ -521,7 +629,10 @@ def render(scenes, hook=None):
                 asset_manifest.add_asset(ASSETS, **meta)
             visuals.photo_scene(run, i, photo, length, W, H, zoom_in=i % 2 == 0)
         else:
-            scene_video(i, s["keyword"], length, used)
+            scene_video(i, s["keyword"], length, used,
+                        narration=s.get("narration", ""),
+                        heading=s.get("heading", ""),
+                        photo_query=s.get("photo", ""))
         videos.append(f"work/s{i}.mp4")
         audios.append(f"work/v{i}.wav")
         offset += length
@@ -529,7 +640,7 @@ def render(scenes, hook=None):
     concat(audios, "work/audio.wav")
     subtitles(words, hook=hook)
 
-    bed = music_bed(offset)
+    bed = music_bed(offset, mood_name)
     inputs = ["-i", "work/video.mp4", "-i", "work/audio.wav"]
     video_graph = ("[0:v]" + fxmotion.grade_filter(
         vertical=H > W, captions_path=captions_filter()) + "[v]")
@@ -554,6 +665,76 @@ def render(scenes, hook=None):
 
 
 # ---------- Shorts (vertical) / long-to-Shorts clip parts ----------
+def probe_media(path):
+    """ffprobe JSON dict; fail ho to {} (validation phir fail hogi)."""
+    try:
+        out = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_streams", "-show_format",
+             "-of", "json", path], text=True)
+        return json.loads(out)
+    except Exception as e:
+        print(f"[WARN] ffprobe failed for {path}: {type(e).__name__}")
+        return {}
+
+
+def validate_short_file(path):
+    """Upload se pehle true-Shorts gate: vertical + duration."""
+    result = viral.probe_short(probe_media(path))
+    print(f"   shorts gate {path}: ok={result['ok']} "
+          f"{result.get('width')}x{result.get('height')} "
+          f"{result.get('duration')}s {result['issues']}")
+    return result
+
+
+def vision_blocker_check(path="final.mp4"):
+    """Optional Gemini vision: sampled frames mein irrelevant visuals?
+
+    Sirf VISION_CHECK=on/auto + budget normal par ek call. Fail ho to
+    pure scoring hi kaafi hai; ye kabhi render ko block nahi karta,
+    sirf zyada irrelevant frames par public -> private kar sakta hai.
+    """
+    mode = ENV.get("VISION_CHECK", "auto").lower()
+    if mode == "off" or not GEMINI_KEY:
+        return []
+    if mode == "auto" and strategy.budget_plan()["mode"] != "normal":
+        return []
+    try:
+        import base64
+        total = duration(path)
+        frames = []
+        for n, at in enumerate((total * 0.15, total * 0.5, total * 0.85)):
+            frame = f"work/vision_{n}.jpg"
+            run("-ss", f"{at:.1f}", "-i", path, "-frames:v", "1",
+                "-vf", "scale=640:-1", frame)
+            with open(frame, "rb") as f:
+                frames.append(base64.b64encode(f.read()).decode())
+        strategy.record_usage("gemini_calls", 1)
+        parts = [{"text": "These are 3 frames from a mystery documentary. "
+                          "For each frame say if the visual looks generic/"
+                          "irrelevant stock filler or relevant to a "
+                          "documentary scene. Return JSON: "
+                          '{"frames":[{"relevant":true,"note":"..."}]}'}]
+        parts += [{"inline_data": {"mime_type": "image/jpeg", "data": d}}
+                  for d in frames]
+        model = gemini_models()[0]
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model}:generateContent",
+            headers={"x-goog-api-key": GEMINI_KEY},
+            json={"contents": [{"parts": parts}],
+                  "generationConfig": {"responseMimeType":
+                                       "application/json"}},
+            timeout=120)
+        r.raise_for_status()
+        out = json.loads(r.json()["candidates"][0]["content"]
+                         ["parts"][0]["text"])
+        bad = [f for f in out.get("frames", []) if not f.get("relevant")]
+        print(f"   vision check: {len(bad)}/3 frames flagged irrelevant")
+        return bad
+    except Exception as e:
+        print(f"[WARN] Vision check skipped: {type(e).__name__}")
+        return []
+
 def make_clip(spec, idx, out_path, used_clips=None):
     """Ek vertical Short render karo (clip part ya standalone spec)."""
     global W, H
@@ -569,9 +750,12 @@ def make_clip(spec, idx, out_path, used_clips=None):
             visuals.photo_scene(run, idx, photo, length, W, H, zoom_in=True)
         else:
             scene_video(idx, spec["keyword"], length,
-                        used_clips if used_clips is not None else set())
+                        used_clips if used_clips is not None else set(),
+                        narration=spec.get("script", ""),
+                        heading=spec.get("hook", ""),
+                        photo_query=spec.get("photo", ""))
         subtitles(words, hook=spec.get("hook"))
-        bed = music_bed(length)
+        bed = music_bed(length, MOOD)
         inputs = ["-i", f"work/s{idx}.mp4", "-i", f"work/v{idx}.wav"]
         graph = ("[0:v]" + fxmotion.grade_filter(
             vertical=True, captions_path=captions_filter()) + "[v];")
@@ -591,6 +775,11 @@ def make_clip(spec, idx, out_path, used_clips=None):
                 "-map", "0:v", "-map", "1:a", "-t", f"{length:.3f}",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
                 "-c:a", "aac", "-b:a", "192k", out_path)
+        gate = validate_short_file(out_path)
+        if not gate["ok"]:
+            raise SystemExit(
+                f"Shorts gate failed for {out_path}: {gate['issues']} "
+                f"({gate['fix']}); not uploading a non-Short")
         return out_path
     finally:
         W, H = long_size
@@ -603,6 +792,9 @@ def make_short(pack):
 
 
 def upload_clip(yt, spec, pack, long_id, path):
+    gate = validate_short_file(path)
+    if not gate["ok"]:
+        raise SystemExit(f"Shorts gate failed: {gate['issues']}")
     body = {
         "snippet": {"title": spec["title"], "categoryId": "28",
                     "tags": trends.recommend_tags(
@@ -796,6 +988,12 @@ def main():
     decision = quality.gate_decision(score, issues, QUALITY_GATE,
                                      QUALITY_MIN_SCORE)
     print(f"   quality gate: score {score}/100, issues {issues} -> {decision}")
+    blockers = viral.viral_blockers(pack, trend_brief())
+    print(f"   viral blockers: score {blockers['score']}/100, "
+          f"impression proxy {blockers['impression_proxy']['score']}/100 "
+          f"{blockers['impression_proxy']['reasons']}")
+    for blocker in blockers["blockers"]:
+        print(f"   [{blocker['severity']}] {blocker['message']}")
     strat = pack.get("_strategy") or {}
     min_strategy = float(ENV.get("STRATEGY_MIN_SCORE", "30"))
     if strat and strat.get("total", 100) < min_strategy and decision == "public":
@@ -810,13 +1008,18 @@ def main():
         PRIVACY = "private"
     ASSETS["topic"] = pack.get("topic", "")
     print("2) Voice, footage, render", flush=True)
-    render(pack["scenes"], hook=pack.get("thumb_text"))
+    render(pack["scenes"], hook=pack.get("hook") or pack.get("thumb_text"),
+           mood_name=pack.get("_mood") or MOOD)
     print("3) Thumbnail", flush=True)
     thumbnail(pack["thumb_text"], pack["thumb_prompt"], pack.get("thumb_keyword", "mystery"))
     asset_manifest.save_manifest(ASSETS)
     if not asset_manifest.manifest_ok(ASSETS):
         print("[WARN] Asset manifest mein unknown-licence asset hai: "
               "work/assets.json check karein")
+    if len(vision_blocker_check()) >= 2 and PRIVACY == "public":
+        print("[WARN] Vision check: 2+ irrelevant frames, "
+              "uploading PRIVATE instead of public")
+        PRIVACY = "private"
     budget = strategy.budget_plan(clips_per_long=clips.clips_per_long())
     parts = clips.derive_clip_parts(pack, budget["clips_per_long"])
     print(f"   clip parts: {len(parts)} "
