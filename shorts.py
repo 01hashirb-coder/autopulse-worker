@@ -7,6 +7,7 @@ from google.oauth2.credentials import Credentials
 import assets as asset_manifest
 import fxmotion
 import visuals
+import mood, seo, shift, viral
 import worker, fx, quality, registry, trends
 
 STATE = "shorts.json"
@@ -156,9 +157,12 @@ def script(public, data):
 Use only tags relevant to your exact topic; never stuff unrelated trending tags.
 Our best: {[r['title'] for r in mature[:5]]}. Our weakest: {[r['title'] for r in mature[-5:]]}.
 Never repeat these topics: {used}
+{shift.guidance()}
 Write a 30-45 second Short, 80-110 spoken words in total, about a true story. No invented facts.
 Hook: the first sentence is under 12 words and states a concrete, strange, true detail (a number,
-object, place or action). No greeting, no vague teasing.
+object, place or action). No greeting, no vague teasing. Suspense: raise a
+question in beat 1, withhold the answer until the final beat, every beat
+ends pulling into the next; never announce the ending early.
 Write like a person telling a friend: short sentences, plain words. Each beat adds a new fact or turn.
 Never use these worn-out phrases: {", ".join(fx.BANNED)}.
 The last line should lead naturally back to the first.
@@ -181,14 +185,17 @@ def render(beats, hook):
                 asset_manifest.add_asset(worker.ASSETS, **meta)
             fx.photo_scene(idx, photo, length, i % 2 == 0)
         else:
-            worker.scene_video(idx, beat["keyword"], length, used)
+            worker.scene_video(idx, beat["keyword"], length, used,
+                               narration=beat.get("narration", ""),
+                               heading=hook,
+                               photo_query=beat.get("photo", ""))
         videos.append(f"work/s{idx}.mp4")
         audios.append(f"work/v{idx}.wav")
         offset += length
     worker.concat(videos, "work/video.mp4")
     worker.concat(audios, "work/audio.wav")
     fx.captions(words, hook)
-    bed = worker.music_bed(offset)
+    bed = worker.music_bed(offset, worker.MOOD)
     inputs = ["-i", "work/video.mp4", "-i", "work/audio.wav"]
     graph = ("[0:v]" + fxmotion.grade_filter(
         vertical=True, captions_path=worker.captions_filter()) + "[v];")
@@ -213,6 +220,10 @@ def render(beats, hook):
 
 
 def upload(pack):
+    gate = worker.validate_short_file("short.mp4")
+    if not gate["ok"]:
+        raise SystemExit(f"Shorts gate failed: {gate['issues']} "
+                         f"({gate['fix']}); not uploading a non-Short")
     body = {
         "snippet": {"title": short_title(pack["title"]), "categoryId": "24",
                     "tags": trends.recommend_tags(pack.get("tags", []),
@@ -220,7 +231,8 @@ def upload(pack):
                     topic=pack.get("topic", ""),
                     title=pack.get("title", ""), niche=NICHE,
                     max_tags=10, max_chars=300),
-                    "description": clean(pack["description"])[:4800] + "\n\n#Shorts"},
+                    "description": seo.clip_description(
+                        {"part": 1, "total": 1}, pack, "")},
         "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
                    "containsSyntheticMedia": True},
     }
@@ -248,6 +260,10 @@ def main():
     if pack is None:
         raise SystemExit("Short skipped: duplicate topic, nothing uploaded.")
     worker.ASSETS = asset_manifest.new_manifest(pack.get("topic", ""))
+    worker.MOOD = mood.select_mood(
+        " ".join(b.get("narration", "") for b in pack.get("beats", [])),
+        topic=pack.get("topic", ""), title=pack.get("title", ""))
+    print(f"   mood: {worker.MOOD}")
     render(pack["beats"], pack["hook"])
     asset_manifest.save_manifest(worker.ASSETS)
     if os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes"):

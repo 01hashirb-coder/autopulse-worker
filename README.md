@@ -194,6 +194,49 @@ budget guard (`BUDGET_GEMINI_CALLS_DAY`, `BUDGET_YOUTUBE_UNITS_DAY`,
 `BUDGET_PIXABAY_CALLS_DAY`) that reduces script passes/clips instead of
 failing when soft caps approach. No views or revenue are guaranteed.
 
+## Phase 5: relevance, suspense, mood, content shift
+
+- **Clip relevance gate** (`viral.py`, `CLIP_MIN_RELEVANCE` default 34):
+  every stock clip is scored against its scene query before use;
+  irrelevant/generic clips are rejected and re-searched with concrete
+  queries. The old generic "dark mystery" fallback is off unless
+  `CLIP_GENERIC_FALLBACK=on`. No relevant clip means archive
+  photo/map or a generated chapter card — never irrelevant filler.
+- **True Shorts gate**: every Short/clip part is ffprobe-checked
+  before upload (vertical + `SHORT_MAX_SECONDS`, default 180).
+  Horizontal or over-long files are skipped, never uploaded hoping
+  #Shorts will fix them.
+- **Description order**: detail, timeline/chapters, sources,
+  credits + licence, hashtags, same tags comma-separated, engaging
+  words. Hashtags are capped at 15 relevant ones on purpose: YouTube
+  shows only the first three above the title and ignores ALL hashtags
+  past 60, and irrelevant keyword stuffing hurts discovery.
+- **Mood music + voice** (`mood.py`, `MUSIC_MOOD`, `VOICE_ENHANCE`):
+  suspense/dramatic/dark/tense/calm/investigative/hopeful procedural
+  beds matched to the story, sidechain-ducked under an EQ/compressed
+  voice at -14 LUFS. YouTube Audio Library has no API download and is
+  never scraped; owner-licensed `assets/music/` files (named after
+  the mood) win when present. Everything is licence-manifested.
+- **Hook + suspense**: spoken hook and on-screen hook text in scene 1,
+  open question in 15s, mid-video re-hook, payoff near the end.
+  `viral.viral_blockers` checks this plus thumbnail/title match,
+  generic/repeated footage and an impression proxy before publish;
+  optional Gemini vision frame check (`VISION_CHECK=auto|on|off`)
+  privates a video with 2+ irrelevant sampled frames.
+- **Content-shift engine** (`shift.py`, `content_shift.json`): if the
+  last 3-4 mature videos all stay under
+  `SHIFT_WEAK_VIEWS_PER_DAY` (default 5), the next videos shift
+  cluster toward high-CPM angles (money, business, tech, aviation,
+  maritime, history, science) with a cooldown so it cannot thrash.
+- **30-minute channel recheck**: the auditor rechecks ALL videos
+  (long + Shorts) for health/views pace/packaging and logs impression
+  proxies. Title/thumbnail experiments stay data-gated, one variable
+  at a time. Videos are never deleted/re-uploaded to chase response —
+  that risks reused/spam policy. The `*/30` audit cron is ready in
+  the local workflow file; workflow files still cannot be pushed
+  until the GitHub App has workflows permission, so the live audit
+  schedule is unchanged until then.
+
 ## Tomorrow: frontend + TikTok/Instagram
 
 Not implemented yet — extension points are ready:
@@ -210,7 +253,7 @@ Not implemented yet — extension points are ready:
 
 ## Testing
 
-`python -m unittest discover -s tests` (57 tests: registry/dedup, quality
+`python -m unittest discover -s tests` (77 tests: registry/dedup, quality
 gate, analytics parsing, captions, clip parts, chapters/SEO, licence
 manifest, FX filter builders, trend analysis/tag relevance/cache,
 channel report/health checks) plus `python -m compileall`. CI runs both
