@@ -17,4 +17,7 @@
 | 0 | 0 | 0 | - | - | [What Happened to Frederick Valentich Over Bass Strait?](https://youtu.be/bB5RztE4XgM) |
 | 0 | 0 | 1 | - | - | [unsolved mysteries documentary: The Hinterkaifeck Murders](https://youtu.be/QctiYKgcofU) |
 
+## 30-minute recheck (saari videos)
+- Total 25 (12 long, 13 shorts); weak mature 0; avg 1.35 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+
 ## Tajurbe
