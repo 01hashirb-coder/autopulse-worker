@@ -1,81 +1,189 @@
 {
  "videos": {
   "okVlCfMTbQE": {
-   "score": 0.81,
-   "age": 1.2,
+   "score": 0.67,
+   "age": 1.5,
    "views": 1,
    "likes": 0,
    "title": "Unsolved mysteries documentary: The Ghost Ship of the Pacific"
   },
   "QctiYKgcofU": {
    "score": 0.0,
-   "age": 1.2,
+   "age": 1.5,
    "views": 0,
    "likes": 0,
    "title": "unsolved mysteries documentary: The Hinterkaifeck Murders"
   },
   "hMXGN5MupEA": {
-   "score": 0.44,
-   "age": 2.3,
+   "score": 1.24,
+   "age": 2.5,
    "views": 1,
    "likes": 0,
-   "title": "Unsolved Mysteries Documentary: The Vanishing of Lars Mittank"
+   "title": "Unsolved Mysteries Documentary: The Vanishing of Lars Mittank",
+   "analytics": {
+    "views": 1.0,
+    "estimatedMinutesWatched": 0.0,
+    "averageViewDuration": 18.0,
+    "averageViewPercentage": 4.21,
+    "subscribersGained": 0.0,
+    "subscribersLost": 0.0,
+    "likes": 0.0,
+    "comments": 0.0,
+    "shares": 0.0,
+    "signal_score": 8.43
+   }
   },
   "-P_XnTRqM4g": {
-   "score": 2.21,
-   "age": 2.3,
+   "score": 7.14,
+   "age": 2.5,
    "views": 5,
    "likes": 0,
-   "title": "Unsolved mysteries documentary: The strange case of the Somerton Man"
+   "title": "Unsolved mysteries documentary: The strange case of the Somerton Man",
+   "analytics": {
+    "views": 1.0,
+    "estimatedMinutesWatched": 1.0,
+    "averageViewDuration": 86.0,
+    "averageViewPercentage": 25.72,
+    "subscribersGained": 0.0,
+    "subscribersLost": 0.0,
+    "likes": 0.0,
+    "comments": 0.0,
+    "shares": 0.0,
+    "signal_score": 51.47
+   }
   },
   "MazfizJBi4o": {
-   "score": 1.75,
-   "age": 2.3,
+   "score": 1.78,
+   "age": 2.5,
    "views": 4,
    "likes": 0,
-   "title": "Unsolved Mysteries Documentary: The Ghost Lighthouse of Eilean Mor"
+   "title": "Unsolved Mysteries Documentary: The Ghost Lighthouse of Eilean Mor",
+   "analytics": {
+    "views": 2.0,
+    "estimatedMinutesWatched": 0.0,
+    "averageViewDuration": 4.0,
+    "averageViewPercentage": 0.97,
+    "subscribersGained": 0.0,
+    "subscribersLost": 0.0,
+    "likes": 0.0,
+    "comments": 0.0,
+    "shares": 0.0,
+    "signal_score": 1.95
+   }
   },
   "woXt8IOJ4dw": {
-   "score": 3.06,
-   "age": 2.3,
+   "score": 3.22,
+   "age": 2.5,
    "views": 7,
    "likes": 0,
-   "title": "Unsolved Mysteries Documentary: The Flannan Isle Vanishing"
+   "title": "Unsolved Mysteries Documentary: The Flannan Isle Vanishing",
+   "analytics": {
+    "views": 2.0,
+    "estimatedMinutesWatched": 0.0,
+    "averageViewDuration": 11.0,
+    "averageViewPercentage": 2.3,
+    "subscribersGained": 0.0,
+    "subscribersLost": 0.0,
+    "likes": 0.0,
+    "comments": 0.0,
+    "shares": 0.0,
+    "signal_score": 4.61
+   }
   },
   "BGYD58hwVwg": {
-   "score": 1.31,
-   "age": 2.3,
+   "score": 2.89,
+   "age": 2.6,
    "views": 3,
    "likes": 0,
-   "title": "Unsolved mysteries documentary: The chilling Isdal Woman case"
+   "title": "Unsolved mysteries documentary: The chilling Isdal Woman case",
+   "analytics": {
+    "views": 2.0,
+    "estimatedMinutesWatched": 1.0,
+    "averageViewDuration": 31.0,
+    "averageViewPercentage": 8.56,
+    "subscribersGained": 0.0,
+    "subscribersLost": 0.0,
+    "likes": 0.0,
+    "comments": 0.0,
+    "shares": 0.0,
+    "signal_score": 17.15
+   }
   },
   "MBXEW95GgcI": {
-   "score": 0.87,
-   "age": 2.3,
+   "score": 2.23,
+   "age": 2.6,
    "views": 2,
    "likes": 0,
-   "title": "Unsolved Mysteries Documentary: The Isdal Woman Case"
+   "title": "Unsolved Mysteries Documentary: The Isdal Woman Case",
+   "analytics": {
+    "views": 2.0,
+    "estimatedMinutesWatched": 1.0,
+    "averageViewDuration": 40.0,
+    "averageViewPercentage": 7.24,
+    "subscribersGained": 0.0,
+    "subscribersLost": 0.0,
+    "likes": 0.0,
+    "comments": 0.0,
+    "shares": 0.0,
+    "signal_score": 14.51
+   }
   },
   "rXFvDsGaVv4": {
-   "score": 0.8,
-   "age": 2.5,
+   "score": 1.13,
+   "age": 2.7,
    "views": 2,
    "likes": 0,
-   "title": "The American Dyatlov Pass: What Really Happened to the Yuba County Five?"
+   "title": "The American Dyatlov Pass: What Really Happened to the Yuba County Five?",
+   "analytics": {
+    "views": 2.0,
+    "estimatedMinutesWatched": 0.0,
+    "averageViewDuration": 10.0,
+    "averageViewPercentage": 2.0,
+    "subscribersGained": 0.0,
+    "subscribersLost": 0.0,
+    "likes": 0.0,
+    "comments": 0.0,
+    "shares": 0.0,
+    "signal_score": 4.01
+   }
   },
   "UuEzgprdWRk": {
-   "score": 8.76,
-   "age": 2.5,
+   "score": 9.58,
+   "age": 2.8,
    "views": 2,
    "likes": 1,
-   "title": "The Last Transmission of Flight 19 That Confused the Navy"
+   "title": "The Last Transmission of Flight 19 That Confused the Navy",
+   "analytics": {
+    "views": 2.0,
+    "estimatedMinutesWatched": 1.0,
+    "averageViewDuration": 41.0,
+    "averageViewPercentage": 8.1,
+    "subscribersGained": 0.0,
+    "subscribersLost": 0.0,
+    "likes": 1.0,
+    "comments": 0.0,
+    "shares": 0.0,
+    "signal_score": 16.23
+   }
   },
   "JLYWOoeXIKY": {
-   "score": 1.18,
-   "age": 2.5,
+   "score": 3.31,
+   "age": 2.8,
    "views": 3,
    "likes": 0,
-   "title": "The Lead Masks of Vintém Hill: Brazil’s Most Bizarre Unsolved Mystery"
+   "title": "The Lead Masks of Vintém Hill: Brazil’s Most Bizarre Unsolved Mystery",
+   "analytics": {
+    "views": 3.0,
+    "estimatedMinutesWatched": 3.0,
+    "averageViewDuration": 65.0,
+    "averageViewPercentage": 11.15,
+    "subscribersGained": 0.0,
+    "subscribersLost": 0.0,
+    "likes": 0.0,
+    "comments": 0.0,
+    "shares": 0.0,
+    "signal_score": 22.38
+   }
   },
   "bB5RztE4XgM": {
    "topic": "The Disappearance of Frederick Valentich",
@@ -84,8 +192,8 @@
     "hook": "open on the strangest piece of evidence",
     "thumb": "weathered old photograph look"
    },
-   "score": 1.3,
-   "age": 0.8,
+   "score": 0.98,
+   "age": 1.0,
    "views": 1,
    "likes": 0,
    "title": "What Happened to Frederick Valentich Over Bass Strait?"
@@ -100,7 +208,7 @@
     "mood": "suspense"
    },
    "score": 0.0,
-   "age": 0.3,
+   "age": 0.5,
    "views": 0,
    "likes": 0,
    "title": "The Missing D.B. Cooper Money That Nobody Can Explain"
@@ -113,15 +221,30 @@
     "thumb": "dramatic night scene with one strong light source",
     "cluster": "money mystery",
     "mood": "suspense"
+   },
+   "score": 0.0,
+   "age": 0.2,
+   "views": 0,
+   "likes": 0,
+   "title": "The 1928 Million-Dollar Trust Heist"
+  },
+  "itG_nfcQUhs": {
+   "topic": "The Disappearance of the 1989 Bank of England Gold Bullion",
+   "plan": {
+    "title": "subject name, colon, shocking detail",
+    "hook": "open inside a vivid scene, present tense",
+    "thumb": "close-up of a frightened human face",
+    "cluster": "money mystery",
+    "mood": "investigative"
    }
   }
  },
  "market": {
   "sgm1-yyQCmc": {
    "title": "The Zodiac Killer's 340 Cipher Was Solved After 51 Years",
-   "score": 46440.11,
-   "views": 876753,
-   "likes": 5649,
+   "score": 46051.18,
+   "views": 879811,
+   "likes": 5665,
    "tags": [
     "340 cipher",
     "azdecrypt",
@@ -135,9 +258,9 @@
   },
   "2XeXYT6_avg": {
    "title": "TIME TRAVEL संभव है? वैज्ञानिकों ने क्या खोजा?",
-   "score": 33522.36,
-   "views": 135438,
-   "likes": 832,
+   "score": 32078.56,
+   "views": 136855,
+   "likes": 840,
    "tags": [
     "time travel",
     "time travel in hindi",
@@ -151,9 +274,9 @@
   },
   "a12Vv7CwQfs": {
    "title": "10 Documentaries That Left Us With MORE Questions Than Answers",
-   "score": 29757.35,
-   "views": 61479,
-   "likes": 490,
+   "score": 27503.07,
+   "views": 62907,
+   "likes": 497,
    "tags": [
     "Capturing the Friedmans",
     "Casting JonBenet Ramsey",
@@ -167,8 +290,8 @@
   },
   "OoWATd_2YsM": {
    "title": "Duniya Ke 5 Sabse Khaufnak Rahasya | 5 Unsolved Mysteries That Still Have No Answer",
-   "score": 9949.24,
-   "views": 84470,
+   "score": 9807.35,
+   "views": 85750,
    "likes": 0,
    "tags": [
     "duniya ke 5 sabse khaufnak rahasya, top 5 unsolved mysteries in hindi, unsolved mysteries hindi documentary, real mysteries in hindi, ansuljhe rahasya, alcatraz escape mystery in hindi, jacuzzi of despair underwater lake, voynich manuscript mystery hindi, isdal woman case in hindi, frederick valentich disappearance hindi, 1978 pilot radio recording, mystery documentary hindi, scary unsolved mysteries, science cant explain hindi, thezenvora",
@@ -176,26 +299,26 @@
     "#HindiDocumentary"
    ]
   },
-  "sdxir5apxQ0": {
-   "title": "JonBenét Ramsey: What Netflix’s Retelling Reveals, What Remains a Mystery | E! News",
-   "score": 6373.61,
-   "views": 125162,
-   "likes": 399,
+  "qj9k5O7Y5Io": {
+   "title": "Mistérios bizarros não resolvidos [Vol.2]",
+   "score": 7040.65,
+   "views": 94582,
+   "likes": 4300,
    "tags": [
-    "E! News Now",
-    "CLIVE OWEN",
-    "CLIVE_OWEN",
-    "HUMAN INTEREST",
-    "HUMAN_INTEREST",
-    "JONBEN&EACUTE;T RAMSEY",
-    "JONBENET_RAMSEY",
-    "MELISSA MCCARTHY"
+    "iceberg",
+    "curiosidades",
+    "misterios",
+    "iceberg misterios",
+    "casos criminais",
+    "videos de iceberg",
+    "iceberg explicado",
+    "iceberg curiosidades"
    ]
   },
   "MY4cBlK1Cd0": {
    "title": "Zodiac -  Most Brutal Unsolved Mystery Real Story | Crime Stories in Hindi | The Crime Show E65🔥🔥",
-   "score": 6368.69,
-   "views": 143474,
+   "score": 6316.43,
+   "views": 143622,
    "likes": 1675,
    "tags": [
     "khooni monday",
@@ -208,11 +331,27 @@
     "real crime"
    ]
   },
+  "sdxir5apxQ0": {
+   "title": "JonBenét Ramsey: What Netflix’s Retelling Reveals, What Remains a Mystery | E! News",
+   "score": 6300.17,
+   "views": 125204,
+   "likes": 400,
+   "tags": [
+    "E! News Now",
+    "CLIVE OWEN",
+    "CLIVE_OWEN",
+    "HUMAN INTEREST",
+    "HUMAN_INTEREST",
+    "JONBEN&EACUTE;T RAMSEY",
+    "JONBENET_RAMSEY",
+    "MELISSA MCCARTHY"
+   ]
+  },
   "RoA2LBAUPYE": {
    "title": "How A Teen Girl And A Diary Led To Convicting A Killer",
-   "score": 5692.21,
-   "views": 93390,
-   "likes": 2238,
+   "score": 5641.76,
+   "views": 93535,
+   "likes": 2241,
    "tags": [
     "Cati Blauvelt",
     "John Blauvelt",
@@ -226,9 +365,9 @@
   },
   "vg6oCVVOwS8": {
    "title": "दुनिया के 7 अनसुलझे रहस्य | 7 Unsolved Mysteries That Still Have No Answers",
-   "score": 5380.6,
-   "views": 131236,
-   "likes": 1352,
+   "score": 5344.7,
+   "views": 131474,
+   "likes": 1355,
    "tags": [
     "7 unsolved mysteries",
     "unsolved mysteries",
@@ -242,8 +381,8 @@
   },
   "9Ax_vRKxXDw": {
    "title": "Duniya Ke 3 Sabse Ansuljhe Rahasya! | Top 3 Unsolved Mysteries in the World",
-   "score": 5243.65,
-   "views": 23808,
+   "score": 4991.55,
+   "views": 23928,
    "likes": 0,
    "tags": [
     "top 3 unsolved mysteries, unsolved mysteries in hindi, real life mysteries hindi, yuba county five hindi, lead masks case brazil hindi, hinterkaifeck farm mystery hindi, duniya ke ansuljhe rahasya, creepy unsolved cases, true mystery documentary hindi, real crime mystery hindi, scary unsolved mysteries, mysterious cases hindi, unexplained mysteries, forensic mysteries, zenvora, zenvora mystery, investigative documentary hindi",
@@ -254,15 +393,15 @@
   },
   "LODOTkCKNHk": {
    "title": "A man vanished in the woods of rural Washington in 1986 never to be seen again. | Unsolved Northwest",
-   "score": 4995.85,
-   "views": 52992,
+   "score": 4902.86,
+   "views": 53097,
    "likes": 405,
    "tags": []
   },
   "cx1c_U_Seeo": {
    "title": "Duniya Ke 5 Sabse Darawne Unsolved Rahasya | Real Horror Stories in Hindi",
-   "score": 4646.48,
-   "views": 29717,
+   "score": 4489.89,
+   "views": 29853,
    "likes": 0,
    "tags": [
     "unsolved mysteries in hindi, real life horror mysteries, duniya ke 5 sabse khaufnak rahasya, dyatlov pass incident hindi, kuldhara village mystery, ss ourang medan ghost ship, the watcher house mystery, flannan isles lighthouse mystery, horror documentary hindi, unsolved horror cases, mysterious events in history, scary true stories hindi, real ghost ship story, unexplained mysteries hindi, zenvora mysteries",
@@ -290,9 +429,9 @@
   },
   "1Sa-z-GVCaw": {
    "title": "Analyzing 10 Unsolved Mysteries from Small Towns",
-   "score": 2796.11,
-   "views": 22951,
-   "likes": 265,
+   "score": 2732.64,
+   "views": 22982,
+   "likes": 266,
    "tags": [
     "Bennington Triangle disappearances",
     "Circleville Letters Ohio",
@@ -306,9 +445,9 @@
   },
   "urOPT4eYZk0": {
    "title": "Football's Biggest UNSOLVED Mysteries",
-   "score": 1890.25,
-   "views": 27269,
-   "likes": 136,
+   "score": 1863.7,
+   "views": 27300,
+   "likes": 137,
    "tags": [
     "football",
     "football unsolved mysteries",
@@ -322,15 +461,15 @@
   },
   "DO2HPj06rv0": {
    "title": "7 Unsolved Mysteries of the World That Still Have No Answers | 7 Unsolved Mysteries",
-   "score": 1767.25,
-   "views": 3460,
-   "likes": 67,
+   "score": 1632.64,
+   "views": 3488,
+   "likes": 68,
    "tags": []
   },
   "vNr-g_J0EAg": {
    "title": "Eva Shoen | U-Haul | Unsolved Mysteries Lost Media",
-   "score": 945.2,
-   "views": 1664,
+   "score": 863.1,
+   "views": 1686,
    "likes": 30,
    "tags": [
     "GCurse Productions",
@@ -345,8 +484,8 @@
   },
   "lEpB9l1nDm0": {
    "title": "John Irwin | Criminal | Unsolved Mysteries Lost Media",
-   "score": 578.79,
-   "views": 1285,
+   "score": 544.35,
+   "views": 1306,
    "likes": 34,
    "tags": [
     "GCurse Productions",
@@ -361,8 +500,8 @@
   },
   "jO4hTLW2678": {
    "title": "The Most Disturbing Case on Unsolved Mysteries?",
-   "score": 423.16,
-   "views": 5105,
+   "score": 417.05,
+   "views": 5107,
    "likes": 104,
    "tags": [
     "unsolved mysteries",
@@ -377,15 +516,15 @@
   },
   "7hf59Za4sb4": {
    "title": "The Beast of Bray Road: Wisconsin's Most Terrifying Unsolved Mystery",
-   "score": 323.1,
-   "views": 4226,
+   "score": 318.7,
+   "views": 4227,
    "likes": 82,
    "tags": []
   },
   "4vMLskiiGxo": {
    "title": "Therese Rose Walsh | Never Found | Unsolved Mysteries Lost Media",
-   "score": 306.94,
-   "views": 909,
+   "score": 291.29,
+   "views": 914,
    "likes": 22,
    "tags": [
     "GCurse Productions",
@@ -400,8 +539,8 @@
   },
   "1HMLJOArhww": {
    "title": "4 Unsolved Mysteries of Custer’s Last Stand | Battle of the Little Bighorn",
-   "score": 165.43,
-   "views": 2285,
+   "score": 162.53,
+   "views": 2286,
    "likes": 0,
    "tags": [
     "History",
@@ -416,8 +555,8 @@
   },
   "wcUcNnjsefY": {
    "title": "Inside the Great Pyramid of Giza: Secret Chambers & Unsolved Mysteries | Documentary | Origin Quest",
-   "score": 136.91,
-   "views": 1962,
+   "score": 137.69,
+   "views": 2009,
    "likes": 9,
    "tags": [
     "Great Pyramid of Giza",
@@ -432,7 +571,7 @@
   },
   "yHLedCL2QQk": {
    "title": "The Dyatlov Pass Incident (1959) – An Unsolved Mystery",
-   "score": 72.89,
+   "score": 71.94,
    "views": 1235,
    "likes": 8,
    "tags": []
@@ -455,7 +594,7 @@
   },
   "2U0lN041LKg": {
    "title": "உலகின் தீர்க்கப்படாத 10 மர்மங்கள்! 😱 இன்றும் விடை தெரியாத கேள்விகள் | Unsolved Mysteries in Tamil",
-   "score": 54.2,
+   "score": 53.45,
    "views": 710,
    "likes": 13,
    "tags": [
@@ -471,7 +610,7 @@
   },
   "xBCKfl0vEuQ": {
    "title": "दुनिया के 6 सबसे अनसुलझे रहस्य 😱 | 6 Unsolved Mysteries in Hindi",
-   "score": 51.72,
+   "score": 50.93,
    "views": 494,
    "likes": 18,
    "tags": [
@@ -535,8 +674,8 @@
   "kind": "long",
   "status": "uploaded",
   "error_class": "",
-  "detail": "wD_87771Q0o",
+  "detail": "itG_nfcQUhs",
   "next_step": "",
-  "at": "2027-01-01T01:41:43.403039+00:00"
+  "at": "2027-01-01T07:53:58.280456+00:00"
  }
 }
