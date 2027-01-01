@@ -16,9 +16,10 @@ CLOSING = "The full story is on the channel."
 def clips_per_long(env=None):
     env = os.environ if env is None else env
     try:
-        return max(0, min(10, int(env.get("CLIPS_PER_LONG", "3"))))
+        # daily upload limit ki wajah se default 1: kam uploads, zyada quality signal
+        return max(0, min(10, int(env.get("CLIPS_PER_LONG", "1"))))
     except (TypeError, ValueError):
-        return 3
+        return 1
 
 
 def _words(text):

@@ -86,7 +86,7 @@ class ClipPartTests(unittest.TestCase):
     def test_zero_and_env(self):
         self.assertEqual(clips.derive_clip_parts(pack(), 0), [])
         self.assertEqual(clips.clips_per_long({"CLIPS_PER_LONG": "5"}), 5)
-        self.assertEqual(clips.clips_per_long({"CLIPS_PER_LONG": "x"}), 3)
+        self.assertEqual(clips.clips_per_long({"CLIPS_PER_LONG": "x"}), 1)
 
 
 class SeoTests(unittest.TestCase):
