@@ -25,9 +25,9 @@
 - long uploaded — 2027-01-01T19:22 UTC
 
 ## 30-minute recheck (saari videos)
-- Total 38 (16 long, 22 shorts); weak mature 22; avg 0.84 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+- Total 44 (16 long, 28 shorts); weak mature 22; avg 0.8 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
 
 ## Views diagnosis
-- Avg 0.84 views/day, 22 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
+- Avg 0.8 views/day, 22 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
 
 ## Tajurbe
