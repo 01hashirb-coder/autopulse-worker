@@ -22,6 +22,6 @@
 - long uploaded — 2026-12-31T19:20 UTC
 
 ## 30-minute recheck (saari videos)
-- Total 30 (13 long, 17 shorts); weak mature 15; avg 1.33 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+- Total 30 (13 long, 17 shorts); weak mature 15; avg 1.28 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
 
 ## Tajurbe
