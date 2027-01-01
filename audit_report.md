@@ -25,9 +25,9 @@
 - Next step: Channel ki daily upload limit lag gayi hai. YouTube Studio mein phone verification aur advanced features on karein; limit aam tor par 24 ghante mein hat jati hai.
 
 ## 30-minute recheck (saari videos)
-- Total 35 (15 long, 20 shorts); weak mature 15; avg 1.0 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+- Total 35 (15 long, 20 shorts); weak mature 15; avg 0.98 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
 
 ## Views diagnosis
-- Avg 1.0 views/day, 15 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
+- Avg 0.98 views/day, 15 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
 
 ## Tajurbe
