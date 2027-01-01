@@ -9,6 +9,7 @@ import assets as asset_manifest
 import brain
 import captions as caption_mod
 import clips
+import demand
 import fxmotion
 import mood
 import quality
@@ -1005,6 +1006,21 @@ def main():
         print(f"[WARN] Strategy score {strat['total']} < {min_strategy}: "
               "uploading PRIVATE (weak earning/audience fit)")
         decision = "private"
+    if ENV.get("DEMAND_CHECK", "on").lower() not in ("0", "off", "no"):
+        try:
+            results = demand.fetch_search_results(
+                ENV["YOUTUBE_API_KEY"], pack.get("topic", ""))
+            d = demand.score_demand(pack.get("topic", ""),
+                                    pack.get("title", ""), results)
+            print(f"   demand check: score {d['score']}/100 "
+                  f"saturated={d['saturated']} {d['reasons']}")
+            pack["_demand"] = d
+            if d["saturated"] and decision == "public":
+                print("[WARN] Topic saturated hai, uploading PRIVATE "
+                      "(views ka mauqa kam hai)")
+                decision = "private"
+        except Exception as e:
+            print(f"[WARN] Demand check skipped: {type(e).__name__}")
     if decision == "skip":
         raise SystemExit("Quality gate: weak/duplicate pack skipped, "
                          "nothing uploaded.")
