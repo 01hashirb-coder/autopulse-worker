@@ -242,13 +242,7 @@ def upload(pack):
     return res["id"], body["snippet"]["title"]
 
 
-def main():
-    os.makedirs("work", exist_ok=True)
-    public = build("youtube", "v3", developerKey=os.environ["YOUTUBE_API_KEY"])
-    data = load()
-    if os.environ.get("DRY_RUN", "").lower() not in ("1", "true", "yes"):
-        audit(public, data)
-        save(data)
+def make_one(public, data):
     pack = None
     for attempt in range(2):  # duplicate topic aaye to ek dafa naya try
         candidate = script(public, data)
@@ -258,7 +252,8 @@ def main():
             pack = candidate
             break
     if pack is None:
-        raise SystemExit("Short skipped: duplicate topic, nothing uploaded.")
+        print("[WARN] Short skipped: duplicate topic")
+        return "skip"
     worker.ASSETS = asset_manifest.new_manifest(pack.get("topic", ""))
     worker.MOOD = mood.select_mood(
         " ".join(b.get("narration", "") for b in pack.get("beats", [])),
@@ -268,7 +263,7 @@ def main():
     asset_manifest.save_manifest(worker.ASSETS)
     if os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes"):
         print("[OK] Dry run: short.mp4 ready, no upload")
-        return
+        return "dry"
     try:
         video_id, title = upload(pack)
         uploads.record_status("short", "uploaded", detail=video_id)
@@ -277,14 +272,42 @@ def main():
         print(f"[WARN] Short upload failed ({error_class}): {e}")
         print(f"   Next step: {uploads.NEXT_STEPS[error_class]}")
         uploads.record_status("short", "failed", error_class, str(e))
-        uploads.cleanup_tracked({"shorts.json"})
-        return
+        return "limit" if error_class in ("upload_limit", "quota") else "failed"
     data[video_id] = {"topic": pack["topic"], "title": title, "date": now().isoformat()}
     save(data)
     registry.record_topic(pack["topic"], video_id, kind="short",
                           extra={"trend": trends.snapshot(
                               TREND_BRIEF, pack.get("tags", []),
                               title)})
+    return "uploaded"
+
+
+def main():
+    os.makedirs("work", exist_ok=True)
+    public = build("youtube", "v3", developerKey=os.environ["YOUTUBE_API_KEY"])
+    data = load()
+    dry = os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes")
+    if not dry:
+        audit(public, data)
+        save(data)
+    # Muhammad: din mein 15-20 Shorts. Schedule din mein 2 runs hai,
+    # is liye har run mein 8 alag trending topics par Shorts banti hain.
+    per_run = 1 if dry else max(1, min(10, int(
+        os.environ.get("SHORTS_PER_RUN", "8"))))
+    done = 0
+    for n in range(per_run):
+        print(f"--- Short {n + 1}/{per_run} ---", flush=True)
+        try:
+            result = make_one(public, data)
+        except Exception as e:
+            print(f"[WARN] Short {n + 1} failed: {type(e).__name__}: {e}")
+            result = "failed"
+        if result == "uploaded":
+            done += 1
+        if result in ("limit", "dry"):
+            print(f"[STOP] {result}: baqi Shorts aglay run mein")
+            break
+    print(f"[OK] Shorts uploaded this run: {done}/{per_run}")
     uploads.cleanup_tracked({"shorts.json"})
 
 
