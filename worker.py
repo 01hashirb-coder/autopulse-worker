@@ -31,7 +31,7 @@ VOICE = ENV.get("VOICE", "en-US-ChristopherNeural")
 VOICE_RATE = ENV.get("VOICE_RATE", "-4%")
 VOICE_PITCH = ENV.get("VOICE_PITCH", "-2Hz")
 SCRIPT_PASSES = max(1, int(ENV.get("SCRIPT_PASSES", "3")))
-QUALITY_GATE = ENV.get("QUALITY_GATE", "private")  # private | skip | off
+QUALITY_GATE = ENV.get("QUALITY_GATE", "off")  # Muhammad: video hamesha public
 QUALITY_MIN_SCORE = int(ENV.get("QUALITY_MIN_SCORE", "60"))
 PLAN = {}  # brain ka chuna hua style plan, upload ke baad record hota hai
 TREND_BRIEF = {}  # is run ka trend snapshot, registry mein record hota hai
@@ -1003,9 +1003,8 @@ def main():
     strat = pack.get("_strategy") or {}
     min_strategy = float(ENV.get("STRATEGY_MIN_SCORE", "30"))
     if strat and strat.get("total", 100) < min_strategy and decision == "public":
-        print(f"[WARN] Strategy score {strat['total']} < {min_strategy}: "
-              "uploading PRIVATE (weak earning/audience fit)")
-        decision = "private"
+        print(f"[WARN] Strategy score {strat['total']} < {min_strategy} "
+              "(weak earning/audience fit), phir bhi PUBLIC upload hoga")
     if ENV.get("DEMAND_CHECK", "on").lower() not in ("0", "off", "no"):
         try:
             results = demand.fetch_search_results(
@@ -1016,9 +1015,8 @@ def main():
                   f"saturated={d['saturated']} {d['reasons']}")
             pack["_demand"] = d
             if d["saturated"] and decision == "public":
-                print("[WARN] Topic saturated hai, uploading PRIVATE "
-                      "(views ka mauqa kam hai)")
-                decision = "private"
+                print("[WARN] Topic saturated hai (views ka mauqa kam), "
+                      "phir bhi PUBLIC upload hoga")
         except Exception as e:
             print(f"[WARN] Demand check skipped: {type(e).__name__}")
     if decision == "skip":
@@ -1039,8 +1037,7 @@ def main():
               "work/assets.json check karein")
     if len(vision_blocker_check()) >= 2 and PRIVACY == "public":
         print("[WARN] Vision check: 2+ irrelevant frames, "
-              "uploading PRIVATE instead of public")
-        PRIVACY = "private"
+              "phir bhi PUBLIC upload hoga")
     budget = strategy.budget_plan(clips_per_long=clips.clips_per_long())
     parts = clips.derive_clip_parts(pack, budget["clips_per_long"])
     print(f"   clip parts: {len(parts)} "
