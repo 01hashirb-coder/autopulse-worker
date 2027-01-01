@@ -363,6 +363,16 @@ def main():
               f"{recheck['weak_mature']}; avg "
               f"{recheck['avg_views_per_day']} views/day. "
               "Experiments data-gated hain; delete/re-upload kabhi nahi."]
+    lines += ["", "## Views diagnosis"]
+    if not signals:
+        lines.append("- Retention/watch-time data nahi mil raha: token ko "
+                     "yt-analytics.readonly scope chahiye. Is ke baghair "
+                     "system seekh nahi sakta ke log kahan video chhorte hain.")
+    lines.append(f"- Avg {recheck['avg_views_per_day']} views/day, "
+                 f"{recheck['weak_mature']} weak mature videos. "
+                 "Impressions ka asal masla packaging + topic demand hai: "
+                 "saturated topics ab demand check se private honge, "
+                 "weak titles par experiments data-gated chalenge.")
     lines += ["", "## Tajurbe"]
     for video_id, changes in log.items():
         for c in changes:
