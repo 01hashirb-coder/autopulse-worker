@@ -12,11 +12,11 @@
 | 2 | 0 | 3 | 7.24 | 1.0 | [Unsolved Mysteries Documentary: The Isdal Woman Case](https://youtu.be/MBXEW95GgcI) |
 | 2 | 0 | 3 | 2.0 | 0.0 | [The American Dyatlov Pass: What Really Happened to the Yuba County Five?](https://youtu.be/rXFvDsGaVv4) |
 | 2 | 1 | 3 | 8.1 | 1.0 | [The Last Transmission of Flight 19 That Confused the Navy](https://youtu.be/UuEzgprdWRk) |
+| 1 | 0 | 0 | - | - | [How Gold Bars Vanished Inside Threadneedle Street](https://youtu.be/itG_nfcQUhs) |
 | 1 | 1 | 0 | - | - | [The 1928 Million-Dollar Trust Heist](https://youtu.be/wD_87771Q0o) |
 | 1 | 0 | 1 | - | - | [What Happened to Frederick Valentich Over Bass Strait?](https://youtu.be/bB5RztE4XgM) |
 | 1 | 0 | 2 | - | - | [Unsolved mysteries documentary: The Ghost Ship of the Pacific](https://youtu.be/okVlCfMTbQE) |
 | 1 | 0 | 3 | 4.21 | 0.0 | [Unsolved Mysteries Documentary: The Vanishing of Lars Mittank](https://youtu.be/hMXGN5MupEA) |
-| 0 | 0 | 0 | - | - | [How Gold Bars Vanished Inside Threadneedle Street](https://youtu.be/itG_nfcQUhs) |
 | 0 | 0 | 1 | - | - | [The Missing D.B. Cooper Money That Nobody Can Explain](https://youtu.be/iqkleh5UGAY) |
 | 0 | 0 | 2 | - | - | [unsolved mysteries documentary: The Hinterkaifeck Murders](https://youtu.be/QctiYKgcofU) |
 
@@ -24,9 +24,9 @@
 - long uploaded — 2027-01-01T07:53 UTC
 
 ## 30-minute recheck (saari videos)
-- Total 35 (15 long, 20 shorts); weak mature 15; avg 1.0 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+- Total 35 (15 long, 20 shorts); weak mature 15; avg 1.13 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
 
 ## Views diagnosis
-- Avg 1.0 views/day, 15 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
+- Avg 1.13 views/day, 15 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
 
 ## Tajurbe
