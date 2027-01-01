@@ -4,6 +4,7 @@
 
 | Views | Likes | Din | Retention % | Watch min | Video |
 |---|---|---|---|---|---|
+| 11 | 0 | 0 | - | - | [Who Pulled Off the Gardner Museum Heist?](https://youtu.be/ZkMcE8KkGZA) |
 | 7 | 0 | 3 | 2.3 | 0.0 | [Unsolved Mysteries Documentary: The Flannan Isle Vanishing](https://youtu.be/woXt8IOJ4dw) |
 | 5 | 0 | 3 | 13.819999999999999 | 1.0 | [Unsolved mysteries documentary: The strange case of the Somerton Man](https://youtu.be/-P_XnTRqM4g) |
 | 4 | 0 | 3 | 0.97 | 0.0 | [Unsolved Mysteries Documentary: The Ghost Lighthouse of Eilean Mor](https://youtu.be/MazfizJBi4o) |
@@ -17,17 +18,17 @@
 | 1 | 0 | 2 | - | - | [What Happened to Frederick Valentich Over Bass Strait?](https://youtu.be/bB5RztE4XgM) |
 | 1 | 0 | 2 | 2.1 | 0.0 | [Unsolved mysteries documentary: The Ghost Ship of the Pacific](https://youtu.be/okVlCfMTbQE) |
 | 1 | 0 | 3 | 4.21 | 0.0 | [Unsolved Mysteries Documentary: The Vanishing of Lars Mittank](https://youtu.be/hMXGN5MupEA) |
-| 0 | 0 | 0 | - | - | [Who Pulled Off the Gardner Museum Heist?](https://youtu.be/ZkMcE8KkGZA) |
 | 0 | 0 | 1 | - | - | [The Missing D.B. Cooper Money That Nobody Can Explain](https://youtu.be/iqkleh5UGAY) |
 | 0 | 0 | 2 | - | - | [unsolved mysteries documentary: The Hinterkaifeck Murders](https://youtu.be/QctiYKgcofU) |
 
 ## Aakhri upload status
-- long uploaded — 2027-01-01T19:22 UTC
+- long failed (upload_limit) — 2027-01-01T22:12 UTC
+- Next step: Channel ki daily upload limit lag gayi hai. YouTube Studio mein phone verification aur advanced features on karein; limit aam tor par 24 ghante mein hat jati hai.
 
 ## 30-minute recheck (saari videos)
-- Total 44 (16 long, 28 shorts); weak mature 22; avg 0.8 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+- Total 45 (16 long, 29 shorts); weak mature 22; avg 1.74 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
 
 ## Views diagnosis
-- Avg 0.8 views/day, 22 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
+- Avg 1.74 views/day, 22 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
 
 ## Tajurbe
