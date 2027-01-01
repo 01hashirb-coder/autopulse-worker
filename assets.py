@@ -31,9 +31,11 @@ def new_manifest(topic=""):
     return {"topic": str(topic or ""), "assets": []}
 
 
-def add_asset(manifest, kind, source, licence, identifier="", url=""):
+def add_asset(manifest, kind, source, licence, identifier="", url="", **extra):
     """Record one asset. Returns True if licence is allowed, else False
     (asset is still recorded, flagged, so an audit can see it)."""
+    if not identifier:
+        identifier = extra.get("id", "")
     allowed = is_allowed_licence(licence)
     manifest.setdefault("assets", []).append({
         "kind": str(kind), "source": str(source),
