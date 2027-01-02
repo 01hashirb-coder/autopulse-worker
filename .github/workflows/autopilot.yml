@@ -2,14 +2,29 @@ name: AutoPulse Cloud Worker
 
 on:
   schedule:
-    - cron: '17 */6 * * *'
+    # Roz 5 long videos, din bhar phaili hui (UTC). Volume kam karna ho to
+    # yahan cron entries kam kar dein; quality gate weak video ko public
+    # nahi karega (QUALITY_GATE=private default).
+    - cron: '17 */4 * * *'  # har 4 ghantay = din mein 6 long (PKT 1:17,5:17,9:17,13:17,17:17,21:17)
   workflow_dispatch:
+    inputs:
+      privacy:
+        description: 'private ya public'
+        default: 'private'
+      dry_run:
+        description: 'true = render only, no upload'
+        default: 'false'
+      script_passes:
+        description: 'Script review passes (1-4)'
+        default: '3'
 
 permissions:
-  contents: write   # used_topics.json save karne ke liye
+  contents: write
 
+# Teeno workflows ek hi group: state files ke commit conflicts nahi honge.
 concurrency:
   group: autopulse
+  cancel-in-progress: false
 
 jobs:
   render-and-upload:
@@ -32,19 +47,28 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           NICHE_QUERY: 'unsolved mysteries documentary'
-          PRIVACY: 'public'
+          PRIVACY: ${{ inputs.privacy || 'public' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          SCRIPT_PASSES: ${{ inputs.script_passes || '3' }}
+          QUALITY_GATE: 'private'
+          QUALITY_MIN_SCORE: '60'
+          CLIPS_PER_LONG: '3'
+          CAPTIONS: 'on'
+          FX_LEVEL: 'light'
+          TREND_CACHE_HOURS: '12'
         run: python worker.py
-      - name: Save topic history
+      - name: Save state
+        if: always()
         run: |
           git config user.name "autopulse-bot"
           git config user.email "bot@users.noreply.github.com"
-          for f in used_topics.json brain.json; do
+          for f in used_topics.json registry.json brain.json pinned_comments.json trend_cache.json content_shift.json budget_ledger.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           git diff --cached --quiet && exit 0
           git commit -m "Update topic history"
-          git pull --rebase
-          git push
+          for i in 1 2 3; do
+            git pull --rebase && git push && break
+            sleep 10
+          done
