@@ -1,0 +1,324 @@
+{
+ "unsolved mysteries": {
+  "niche": "unsolved mysteries",
+  "generated_at": "2027-01-02T12:48:21.300573+00:00",
+  "sample_size": 25,
+  "top_tags": [
+   {
+    "tag": "기령",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "버추얼",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "버튜버",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "더빙",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "유튜브",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "krvtuber",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "vtuber",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "버츄얼",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "버추얼 유튜버",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "버추얼 유튜브",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "하이라이트",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "핫클립",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "클립",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "재미있는 영상",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "재미있는 게임",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "유머",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "게임",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "연기",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "목소리",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "clip",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "vtuber clip",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "키리누키",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "치지직",
+    "count": 1,
+    "score": 11
+   },
+   {
+    "tag": "unexplained mysteries",
+    "count": 3,
+    "score": 7.79
+   },
+   {
+    "tag": "unsolved mysteries",
+    "count": 3,
+    "score": 7.72
+   }
+  ],
+  "title_patterns": {
+   "sample": 25,
+   "median_title_chars": 55,
+   "median_title_words": 8,
+   "question_pct": 8,
+   "number_pct": 40,
+   "colon_pct": 12,
+   "bracket_pct": 8,
+   "power_words": [
+    "unsolved",
+    "mystery",
+    "vanished",
+    "bizarre",
+    "strange",
+    "missing",
+    "never",
+    "found"
+   ],
+   "common_phrases": [
+    "unsolved mysteries",
+    "unsolved mystery"
+   ],
+   "common_starters": [
+    "unsolved"
+   ]
+  },
+  "hooks": {
+   "phrases": [
+    "mysteries evidence makes",
+    "unsolved mysteries evidence",
+    "naneh's unsolved mysteries",
+    "unsolved mysteries finally",
+    "finally solved 2026",
+    "mysteries finally solved"
+   ],
+   "saturated": []
+  },
+  "clusters": [
+   {
+    "keyword": "unsolved",
+    "videos": 12,
+    "best_views_per_day": 56807.26
+   },
+   {
+    "keyword": "mysterie",
+    "videos": 11,
+    "best_views_per_day": 48097.24
+   },
+   {
+    "keyword": "mystery",
+    "videos": 6,
+    "best_views_per_day": 56807.26
+   },
+   {
+    "keyword": "darkest",
+    "videos": 3,
+    "best_views_per_day": 32702.09
+   },
+   {
+    "keyword": "explained",
+    "videos": 2,
+    "best_views_per_day": 32702.09
+   },
+   {
+    "keyword": "vanished",
+    "videos": 2,
+    "best_views_per_day": 20862.62
+   },
+   {
+    "keyword": "bizarre",
+    "videos": 2,
+    "best_views_per_day": 20862.62
+   },
+   {
+    "keyword": "short",
+    "videos": 2,
+    "best_views_per_day": 3387.61
+   }
+  ],
+  "underserved": [
+   {
+    "keyword": "bhairav",
+    "videos": 1,
+    "best_views_per_day": 56807.26
+   },
+   {
+    "keyword": "idol",
+    "videos": 1,
+    "best_views_per_day": 56807.26
+   },
+   {
+    "keyword": "ujjain'",
+    "videos": 1,
+    "best_views_per_day": 56807.26
+   },
+   {
+    "keyword": "make",
+    "videos": 1,
+    "best_views_per_day": 48097.24
+   },
+   {
+    "keyword": "evidence",
+    "videos": 1,
+    "best_views_per_day": 48097.24
+   }
+  ],
+  "outliers": [
+   {
+    "id": "IAdC6X_pm4k",
+    "title": "나라 별 절대로 풀리지 않는 의문",
+    "views": 787979,
+    "views_per_day": 119087.25,
+    "outlier_ratio": 14.51,
+    "is_outlier": true
+   },
+   {
+    "id": "EDk9FJVKAL0",
+    "title": "🪔 The Unsolved Mystery of Ujjain's Bhairav Idol",
+    "views": 116747,
+    "views_per_day": 56807.26,
+    "outlier_ratio": 6.92,
+    "is_outlier": true
+   },
+   {
+    "id": "xwaPppbRChk",
+    "title": "10 Unsolved Mysteries With Evidence That Makes Them Even Stranger",
+    "views": 29757,
+    "views_per_day": 48097.25,
+    "outlier_ratio": 5.86,
+    "is_outlier": true
+   },
+   {
+    "id": "_S2xiWNCrmw",
+    "title": "He Went Back for the M Cave: Kenny Veach 2014 Unsolved",
+    "views": 82626,
+    "views_per_day": 34286.24,
+    "outlier_ratio": 4.18,
+    "is_outlier": true
+   },
+   {
+    "id": "xjjiPYvgtXU",
+    "title": "GTA 6’s Darkest Mystery Goes Deeper Than You Think! (Four Horseman Mystery Explained)",
+    "views": 157318,
+    "views_per_day": 32702.09,
+    "outlier_ratio": 3.98,
+    "is_outlier": true
+   }
+  ],
+  "top_videos": [
+   {
+    "id": "IAdC6X_pm4k",
+    "title": "나라 별 절대로 풀리지 않는 의문",
+    "views": 787979,
+    "views_per_day": 119087.25,
+    "outlier_ratio": 14.51,
+    "is_outlier": true
+   },
+   {
+    "id": "EDk9FJVKAL0",
+    "title": "🪔 The Unsolved Mystery of Ujjain's Bhairav Idol",
+    "views": 116747,
+    "views_per_day": 56807.26,
+    "outlier_ratio": 6.92,
+    "is_outlier": true
+   },
+   {
+    "id": "xwaPppbRChk",
+    "title": "10 Unsolved Mysteries With Evidence That Makes Them Even Stranger",
+    "views": 29757,
+    "views_per_day": 48097.25,
+    "outlier_ratio": 5.86,
+    "is_outlier": true
+   },
+   {
+    "id": "_S2xiWNCrmw",
+    "title": "He Went Back for the M Cave: Kenny Veach 2014 Unsolved",
+    "views": 82626,
+    "views_per_day": 34286.24,
+    "outlier_ratio": 4.18,
+    "is_outlier": true
+   },
+   {
+    "id": "xjjiPYvgtXU",
+    "title": "GTA 6’s Darkest Mystery Goes Deeper Than You Think! (Four Horseman Mystery Explained)",
+    "views": 157318,
+    "views_per_day": 32702.09,
+    "outlier_ratio": 3.98,
+    "is_outlier": true
+   }
+  ]
+ }
+}
