@@ -26,7 +26,7 @@ ENV = os.environ
 GEMINI_KEY = ENV["GEMINI_API_KEY"]
 PIXABAY_KEY = ENV["PIXABAY_API_KEY"]
 NICHE = ENV.get("NICHE_QUERY", "unsolved mysteries documentary")
-PRIVACY = ENV.get("PRIVACY", "public")
+PRIVACY = "public"  # Muhammad: har video hamesha public, env bhi nahi rok sakta
 VOICE = ENV.get("VOICE", "en-US-ChristopherNeural")
 VOICE_RATE = ENV.get("VOICE_RATE", "-4%")
 VOICE_PITCH = ENV.get("VOICE_PITCH", "-2Hz")
@@ -1022,9 +1022,7 @@ def main():
     if decision == "skip":
         raise SystemExit("Quality gate: weak/duplicate pack skipped, "
                          "nothing uploaded.")
-    if decision == "private" and PRIVACY == "public":
-        print("[WARN] Quality gate: uploading PRIVATE instead of public")
-        PRIVACY = "private"
+    PRIVACY = "public"  # hamesha public, koi check private nahi karega
     ASSETS["topic"] = pack.get("topic", "")
     print("2) Voice, footage, render", flush=True)
     render(pack["scenes"], hook=pack.get("hook") or pack.get("thumb_text"),
