@@ -7,7 +7,7 @@ import requests
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from google.oauth2.credentials import Credentials
-import analytics, brain, manager, quality, strategy, trends, uploads, viral, worker
+import analytics, brain, comments, manager, quality, strategy, trends, uploads, viral, worker
 
 LOG, REPORT = "audit.json", "audit_report.md"
 MIN_AGE_DAYS = 2      # is se pehle data kam hota hai
@@ -333,6 +333,12 @@ def main():
         if done:
             log.setdefault(v["id"], []).append({"date": today.isoformat(), "views_before": views,
                                                 "per_day_before": round(views / age, 2), "changes": done})
+    replies = []
+    if can_edit:
+        try:
+            replies = comments.auto_reply(yt, all_videos(public), log)
+        except Exception as e:
+            print(f"[WARN] Comment replies skipped: {type(e).__name__}: {e}")
     with open(LOG, "w", encoding="utf-8") as f:
         json.dump(log, f, indent=1, ensure_ascii=False)
 
@@ -373,8 +379,16 @@ def main():
                  "Impressions ka asal masla packaging + topic demand hai: "
                  "saturated topics ab demand check se private honge, "
                  "weak titles par experiments data-gated chalenge.")
+    if replies:
+        lines += ["", "## Comment replies"]
+        for r in replies:
+            lines.append(f"- Video: {r['video']}")
+            lines.append(f"  Comment: {r['comment']}")
+            lines.append(f"  Reply: {r['reply']}")
     lines += ["", "## Tajurbe"]
     for video_id, changes in log.items():
+        if video_id.startswith("_"):
+            continue
         for c in changes:
             lines.append(f"- {c['date'][:10]} `{video_id}` (views pehle {c['views_before']}): "
                          + "; ".join(c["changes"]))
