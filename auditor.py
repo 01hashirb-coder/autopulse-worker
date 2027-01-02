@@ -333,11 +333,13 @@ def main():
         if done:
             log.setdefault(v["id"], []).append({"date": today.isoformat(), "views_before": views,
                                                 "per_day_before": round(views / age, 2), "changes": done})
-    replies = []
+    replies, comment_status = [], {"status": "edit scope missing"}
     if can_edit:
         try:
-            replies = comments.auto_reply(yt, all_videos(public), log)
+            replies, comment_status = comments.auto_reply(
+                yt, all_videos(public), log)
         except Exception as e:
+            comment_status = {"status": f"error: {type(e).__name__}"}
             print(f"[WARN] Comment replies skipped: {type(e).__name__}: {e}")
     with open(LOG, "w", encoding="utf-8") as f:
         json.dump(log, f, indent=1, ensure_ascii=False)
@@ -379,8 +381,9 @@ def main():
                  "Impressions ka asal masla packaging + topic demand hai: "
                  "saturated topics ab demand check se private honge, "
                  "weak titles par experiments data-gated chalenge.")
+    lines += ["", "## Comment replies",
+              f"- Status: {comment_status}"]
     if replies:
-        lines += ["", "## Comment replies"]
         for r in replies:
             lines.append(f"- Video: {r['video']}")
             lines.append(f"  Comment: {r['comment']}")

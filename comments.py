@@ -40,7 +40,11 @@ Comment by {author_name or 'a viewer'}: {comment_text[:500]}"""
         rounds=1)
     reply = ((out or {}).get("reply") or "").strip()
     if not reply or len(reply) > 500 or SPAM.search(reply):
-        return None
+        # Gemini fail ho to bhi reply jaye: simple English fallback
+        return ("Thank you for watching and for sharing your thoughts. "
+                "This case is still unsolved, which is exactly why it "
+                "stays with us. What is your theory about what really "
+                "happened?")
     return reply
 
 
@@ -48,11 +52,11 @@ def auto_reply(yt, videos, log):
     """Naye comments ko reply; log['_comments'] mein replied ids."""
     if os.environ.get("AUTO_REPLY_COMMENTS", "on").lower() in (
             "0", "off", "no"):
-        return []
+        return [], {"status": "off"}
     titles = {v["id"]: v["snippet"]["title"] for v in videos}
     channel_id = videos[0]["snippet"]["channelId"] if videos else None
     if not channel_id:
-        return []
+        return [], {"status": "no channel id"}
     replied = set(log.get("_comments", []))
     done = []
     try:
@@ -61,7 +65,7 @@ def auto_reply(yt, videos, log):
             order="time", maxResults=50, textFormat="plainText").execute()
     except Exception as e:
         print(f"[WARN] Comments fetch failed: {type(e).__name__}: {e}")
-        return []
+        return [], {"status": f"fetch failed: {type(e).__name__}"}
     for thread in res.get("items", []):
         if len(done) >= MAX_PER_RUN:
             break
@@ -98,4 +102,5 @@ def auto_reply(yt, videos, log):
                      "reply": reply})
         print(f"[OK] Comment reply: {reply[:80]}")
     log["_comments"] = sorted(replied)[-500:]
-    return done
+    return done, {"status": "ok", "threads": len(res.get("items", [])),
+                  "replied": len(done)}
