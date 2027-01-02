@@ -4,7 +4,7 @@
 
 | Views | Likes | Din | Retention % | Watch min | Video |
 |---|---|---|---|---|---|
-| 11 | 0 | 0 | - | - | [Who Pulled Off the Gardner Museum Heist?](https://youtu.be/ZkMcE8KkGZA) |
+| 13 | 0 | 0 | - | - | [Who Pulled Off the Gardner Museum Heist?](https://youtu.be/ZkMcE8KkGZA) |
 | 7 | 0 | 3 | 2.3 | 0.0 | [Unsolved Mysteries Documentary: The Flannan Isle Vanishing](https://youtu.be/woXt8IOJ4dw) |
 | 5 | 0 | 3 | 13.819999999999999 | 1.0 | [Unsolved mysteries documentary: The strange case of the Somerton Man](https://youtu.be/-P_XnTRqM4g) |
 | 4 | 0 | 3 | 0.97 | 0.0 | [Unsolved Mysteries Documentary: The Ghost Lighthouse of Eilean Mor](https://youtu.be/MazfizJBi4o) |
@@ -26,9 +26,9 @@
 - Next step: Channel ki daily upload limit lag gayi hai. YouTube Studio mein phone verification aur advanced features on karein; limit aam tor par 24 ghante mein hat jati hai.
 
 ## 30-minute recheck (saari videos)
-- Total 45 (16 long, 29 shorts); weak mature 22; avg 1.64 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+- Total 45 (16 long, 29 shorts); weak mature 22; avg 1.58 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
 
 ## Views diagnosis
-- Avg 1.64 views/day, 22 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
+- Avg 1.58 views/day, 22 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
 
 ## Tajurbe
