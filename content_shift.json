@@ -1,0 +1,19 @@
+{
+ "cluster": "money mystery",
+ "history": [
+  {
+   "from": "true-crime cold case",
+   "to": "money mystery",
+   "reason": "last 4 mature videos all under 5.0 views/day; shifting to money mystery (next high-CPM cluster in rotation)",
+   "date": "2027-01-02T12:51:41.595796+00:00",
+   "recent_views_per_day": [
+    0.37,
+    0.0,
+    0.27,
+    1.35
+   ]
+  }
+ ],
+ "videos_since_shift": 0,
+ "last_shift": "2027-01-02T12:51:41.595796+00:00"
+}
