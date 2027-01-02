@@ -11,7 +11,7 @@
 | 3 | 0 | 4 | 4.21 | 0.0 | [Unsolved Mysteries Documentary: The Vanishing of Lars Mittank](https://youtu.be/hMXGN5MupEA) |
 | 3 | 0 | 4 | 8.56 | 1.0 | [Unsolved mysteries documentary: The chilling Isdal Woman case](https://youtu.be/BGYD58hwVwg) |
 | 3 | 0 | 4 | 11.15 | 3.0 | [The Lead Masks of Vintém Hill: Brazil’s Most Bizarre Unsolved Mystery](https://youtu.be/JLYWOoeXIKY) |
-| 2 | 0 | 1 | - | - | [How Gold Bars Vanished Inside Threadneedle Street](https://youtu.be/itG_nfcQUhs) |
+| 2 | 0 | 2 | - | - | [How Gold Bars Vanished Inside Threadneedle Street](https://youtu.be/itG_nfcQUhs) |
 | 2 | 1 | 2 | - | - | [The 1928 Million-Dollar Trust Heist](https://youtu.be/wD_87771Q0o) |
 | 2 | 0 | 4 | 7.24 | 1.0 | [Unsolved Mysteries Documentary: The Isdal Woman Case](https://youtu.be/MBXEW95GgcI) |
 | 2 | 0 | 4 | 2.0 | 0.0 | [The American Dyatlov Pass: What Really Happened to the Yuba County Five?](https://youtu.be/rXFvDsGaVv4) |
@@ -26,9 +26,12 @@
 - Next step: Channel ki daily upload limit lag gayi hai. YouTube Studio mein phone verification aur advanced features on karein; limit aam tor par 24 ghante mein hat jati hai.
 
 ## 30-minute recheck (saari videos)
-- Total 45 (16 long, 29 shorts); weak mature 30; avg 1.53 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+- Total 53 (16 long, 37 shorts); weak mature 30; avg 1.35 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
 
 ## Views diagnosis
-- Avg 1.53 views/day, 30 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
+- Avg 1.35 views/day, 30 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
+
+## Comment replies
+- Status: {'status': 'fetch failed: HttpError'}
 
 ## Tajurbe
