@@ -15,3 +15,11 @@ class TestShouldReply(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+import seo
+class TestSeoIntent(unittest.TestCase):
+    def test_block(self):
+        d = seo.build_description({"topic": "the Gardner heist",
+                                   "description": "A story.",
+                                   "tags": ["gardner heist"]})
+        self.assertIn("what really happened in the Gardner heist", d)

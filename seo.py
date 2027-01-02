@@ -90,6 +90,17 @@ def engaging_block(pack):
             "documentaries.")
 
 
+def search_intent_block(pack):
+    """Search walay sawal: log jo type karte hain, wahi natural
+    jumlon mein. Relevant sirf, stuffing nahi."""
+    topic = _clean(pack.get("topic"))
+    if not topic:
+        return ""
+    return ("In this video we investigate: what really happened in "
+            f"{topic}? Who was involved, what evidence was found, and "
+            "why does this case remain unsolved today?")
+
+
 def build_description(pack, credits=""):
     """Detail -> timeline -> sources -> credits/licence -> hashtags ->
     comma tags -> engaging words. Order preserved under the cap by
@@ -97,6 +108,9 @@ def build_description(pack, credits=""):
     pack = pack or {}
     detail = _clean(pack.get("description"))
     sections = []
+    intent = search_intent_block(pack)
+    if intent and intent[:40].lower() not in detail.lower():
+        sections.append(intent)
     chapters = build_chapters(pack.get("scenes", []))
     if chapters:
         sections.append("Timeline / Chapters:\n" + chapters)

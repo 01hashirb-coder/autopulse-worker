@@ -12,7 +12,7 @@ import worker, fx, quality, registry, trends
 
 STATE = "shorts.json"
 NICHE = os.environ.get("NICHE_QUERY", "unsolved mysteries")
-PRIVACY = os.environ.get("PRIVACY", "private")
+PRIVACY = os.environ.get("PRIVACY", "public")
 TREND_BRIEF = {}
 
 
