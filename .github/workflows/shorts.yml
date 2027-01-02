@@ -2,18 +2,23 @@ name: AutoPulse Shorts
 
 on:
   schedule:
-    - cron: '37 13,23 * * *'   # din mein 2 (UTC)
+    # Extra Shorts: roz 4 (UTC). Long videos ke clips is ke ilawa hain.
+    - cron: '37 4,10,16,22 * * *'  # PKT 9:37,15:37,21:37,3:37 = din mein 4 runs x 8 Shorts
   workflow_dispatch:
     inputs:
       privacy:
         description: 'private ya public'
-        default: 'public'
+        default: 'private'
+      dry_run:
+        description: 'true = render only, no upload'
+        default: 'false'
 
 permissions:
   contents: write
 
 concurrency:
-  group: autopulse-shorts
+  group: autopulse
+  cancel-in-progress: false
 
 jobs:
   short:
@@ -36,13 +41,22 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           NICHE_QUERY: 'unsolved mysteries'
           PRIVACY: ${{ inputs.privacy || 'public' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          CAPTIONS: 'on'
+          FX_LEVEL: 'light'
+          TREND_CACHE_HOURS: '12'
         run: python shorts.py
       - name: Save state
+        if: always()
         run: |
           git config user.name "autopulse-bot"
           git config user.email "bot@users.noreply.github.com"
-          [ -f shorts.json ] && git add shorts.json
+          for f in shorts.json registry.json trend_cache.json content_shift.json budget_ledger.json; do
+            if [ -f "$f" ]; then git add "$f"; fi
+          done
           git diff --cached --quiet && exit 0
           git commit -m "Update shorts history"
-          git pull --rebase
-          git push
+          for i in 1 2 3; do
+            git pull --rebase && git push && break
+            sleep 10
+          done
