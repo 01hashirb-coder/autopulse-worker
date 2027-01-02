@@ -5,9 +5,9 @@
 | Views | Likes | Din | Retention % | Watch min | Video |
 |---|---|---|---|---|---|
 | 13 | 0 | 0 | - | - | [Who Pulled Off the Gardner Museum Heist?](https://youtu.be/ZkMcE8KkGZA) |
-| 7 | 0 | 3 | 2.3 | 0.0 | [Unsolved Mysteries Documentary: The Flannan Isle Vanishing](https://youtu.be/woXt8IOJ4dw) |
-| 5 | 0 | 3 | 13.819999999999999 | 1.0 | [Unsolved mysteries documentary: The strange case of the Somerton Man](https://youtu.be/-P_XnTRqM4g) |
-| 4 | 0 | 3 | 0.97 | 0.0 | [Unsolved Mysteries Documentary: The Ghost Lighthouse of Eilean Mor](https://youtu.be/MazfizJBi4o) |
+| 7 | 0 | 4 | 2.3 | 0.0 | [Unsolved Mysteries Documentary: The Flannan Isle Vanishing](https://youtu.be/woXt8IOJ4dw) |
+| 5 | 0 | 4 | 13.819999999999999 | 1.0 | [Unsolved mysteries documentary: The strange case of the Somerton Man](https://youtu.be/-P_XnTRqM4g) |
+| 4 | 0 | 4 | 0.97 | 0.0 | [Unsolved Mysteries Documentary: The Ghost Lighthouse of Eilean Mor](https://youtu.be/MazfizJBi4o) |
 | 3 | 0 | 4 | 8.56 | 1.0 | [Unsolved mysteries documentary: The chilling Isdal Woman case](https://youtu.be/BGYD58hwVwg) |
 | 3 | 0 | 4 | 11.15 | 3.0 | [The Lead Masks of Vintém Hill: Brazil’s Most Bizarre Unsolved Mystery](https://youtu.be/JLYWOoeXIKY) |
 | 2 | 1 | 1 | - | - | [The 1928 Million-Dollar Trust Heist](https://youtu.be/wD_87771Q0o) |
@@ -17,18 +17,18 @@
 | 1 | 0 | 1 | - | - | [How Gold Bars Vanished Inside Threadneedle Street](https://youtu.be/itG_nfcQUhs) |
 | 1 | 0 | 2 | - | - | [What Happened to Frederick Valentich Over Bass Strait?](https://youtu.be/bB5RztE4XgM) |
 | 1 | 0 | 2 | 2.1 | 0.0 | [Unsolved mysteries documentary: The Ghost Ship of the Pacific](https://youtu.be/okVlCfMTbQE) |
-| 1 | 0 | 3 | 4.21 | 0.0 | [Unsolved Mysteries Documentary: The Vanishing of Lars Mittank](https://youtu.be/hMXGN5MupEA) |
-| 0 | 0 | 1 | - | - | [The Missing D.B. Cooper Money That Nobody Can Explain](https://youtu.be/iqkleh5UGAY) |
-| 0 | 0 | 2 | - | - | [unsolved mysteries documentary: The Hinterkaifeck Murders](https://youtu.be/QctiYKgcofU) |
+| 1 | 0 | 4 | 4.21 | 0.0 | [Unsolved Mysteries Documentary: The Vanishing of Lars Mittank](https://youtu.be/hMXGN5MupEA) |
+| 0 | 0 | 2 | - | - | [The Missing D.B. Cooper Money That Nobody Can Explain](https://youtu.be/iqkleh5UGAY) |
+| 0 | 0 | 3 | - | - | [unsolved mysteries documentary: The Hinterkaifeck Murders](https://youtu.be/QctiYKgcofU) |
 
 ## Aakhri upload status
-- long failed (upload_limit) — 2027-01-01T22:12 UTC
+- long failed (upload_limit) — 2027-01-02T07:34 UTC
 - Next step: Channel ki daily upload limit lag gayi hai. YouTube Studio mein phone verification aur advanced features on karein; limit aam tor par 24 ghante mein hat jati hai.
 
 ## 30-minute recheck (saari videos)
-- Total 45 (16 long, 29 shorts); weak mature 25; avg 1.87 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
+- Total 45 (16 long, 29 shorts); weak mature 25; avg 1.8 views/day. Experiments data-gated hain; delete/re-upload kabhi nahi.
 
 ## Views diagnosis
-- Avg 1.87 views/day, 25 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
+- Avg 1.8 views/day, 25 weak mature videos. Impressions ka asal masla packaging + topic demand hai: saturated topics ab demand check se private honge, weak titles par experiments data-gated chalenge.
 
 ## Tajurbe
