@@ -10,7 +10,7 @@ on:
     inputs:
       privacy:
         description: 'private ya public'
-        default: 'private'
+        default: 'public'
       dry_run:
         description: 'true = render only, no upload'
         default: 'false'
